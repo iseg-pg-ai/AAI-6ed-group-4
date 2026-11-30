@@ -1,0 +1,30 @@
+# Virtual environments and Python caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.mutmut-cache
+.coverage
+.coverage.*
+htmlcov/
+
+# Secrets and local model weights (never commit)
+.env
+models/*.gguf
+models/*.bin
+
+# Runtime scratch artifacts (eval/games/** and committed results/runs/*.jsonl are tracked)
+results/sandbox_qa_reports/
+*.tmp
+
+# OS and editor noise (Linux, macOS, Windows/WSL)
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.swp
+.idea/
+.vscode/

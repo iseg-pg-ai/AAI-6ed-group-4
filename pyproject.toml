@@ -1,0 +1,89 @@
+[project]
+name = "aai-6ed-group-4"
+version = "0.1.0"
+description = "Memory-augmented TextWorld QA and accessibility agent under adversarial game content (ISEG Agentic AI, 6th ed., Group 4)"
+readme = "README.md"
+# Deliberate ceiling: Microsoft TextWorld officially supports Python 3.9-3.12 on Linux/macOS.
+# Pinning 3.12 matches CVGAI-6ed-group-4 and guarantees deterministic uv lock resolution.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "matplotlib>=3.9.0",
+    "numpy>=1.26.0",
+    "openai>=1.60.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-dotenv>=1.0.1",
+    "textworld>=1.6.1",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.120.0",
+    "pip-audit>=2.7.3",
+    "poethepoet>=0.32.0",
+    "pre-commit>=4.0.0",
+    "pyright>=1.1.380",
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+]
+
+[tool.poe.env]
+PYTHONUTF8 = "1"
+
+[tool.poe.tasks]
+format = "ruff format --line-length 120 src tests"
+lint = "ruff check src tests"
+lint-fix = "ruff check --fix src tests"
+typecheck = "pyright src tests"
+test = "pytest"
+test-all = "pytest -m ''"
+
+check = ["format", "lint", "typecheck", "test"]
+check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
+audit = "pip-audit --progress-spinner off"
+hooks = "pre-commit run --all-files"
+
+[tool.uv]
+# Modules run via `uv run python -m src.<subpackage>.<module>` from repository root,
+# avoiding editable-installation drift while keeping import paths identical in tests.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers -m 'not slow'"
+markers = [
+    "slow: tests that compile/run live TextWorld binaries or invoke real LLM endpoints (deselected by default)",
+]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RET"]
+ignore = [
+    # Allow descriptive docstrings and comments to exceed 120 characters; formatter enforces code lines.
+    "E501",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.pyright]
+include = ["src", "tests"]
+exclude = [".venv", "Docs"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"

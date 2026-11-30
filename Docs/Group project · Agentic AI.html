@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Group project · Agentic AI</title>
+<meta name="description" content="Choose a task and build an agent for it. Compare it with a simpler system to measure whether it performs better. Test what breaks it and argue whether it should be deployed.">
+<link rel="icon" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="Group%20project%20%C2%B7%20Agentic%20AI_files/fonts_vN5e.css">
+<link rel="stylesheet" href="Group%20project%20%C2%B7%20Agentic%20AI_files/site_vN5e.css">
+</head>
+<body class="subpage">
+
+<header class="bar">
+  <div class="wrap">
+    <a class="name" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html" aria-label="Agentic AI" title="Agentic AI"><svg class="icon" width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><path d="M12 30a20 20 0 0 1 34-14"></path><path d="M47 6v11H36"></path><path class="a" d="M52 34a20 20 0 0 1-34 14"></path><path class="a" d="M17 58V47h11"></path></svg></a>
+    <nav aria-label="Sections"><ul>
+      <li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#about">About</a></li><li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#prerequisites">Prerequisites</a></li><li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#outcomes">Outcomes</a></li><li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#schedule">Schedule</a></li><li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#policies">Policies</a></li><li><a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/index.html#faq">FAQ</a></li>
+      <li><a class="cs" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/project/index.html">Project</a></li>
+      <li><a class="cs" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/cheatsheet/index.html">Cheatsheet</a></li>
+      <li data-unit="assistant"><a class="cs" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/assistant/">Assistant</a></li>
+      
+      
+    </ul></nav>
+  </div>
+</header>
+<main>
+<div class="hero page-hero" id="top">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Agentic AI · 2026–2027</p>
+      <h1>Group project</h1>
+      <p class="tagline">Choose a task and build an agent for it. Compare it with a simpler system to measure whether it performs better. Test what breaks it and argue whether it should be deployed.</p>
+      <p>Work in groups of 2 or 3 for about 3 to 4 weeks, using only free models. Formalise the task, build the agent, measure it, attack it and situate it. A well-measured negative result, such as an agent that is no better than a fixed workflow and costs five times as much, can earn full marks. A demo that works once without evaluation cannot earn full marks.</p>
+      <p class="screen-only"><a class="button ghost" href="https://agentic-ai-course-2026-27.jgalego.workers.dev/project/agentic-ai-project.pdf" download=""><svg class="icon" width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 6h26l12 12v40H14z"></path><path d="M40 6v12h12"></path><path d="M22 28h22M22 36h22"></path><path class="a" d="M21 49c4-6 7 3 11-2s6 3 12 0"></path></svg>PDF</a></p>
+    </div>
+  </div>
+</div>
+
+<section id="dates" aria-labelledby="dates-h">
+  <div class="wrap">
+    <h2 id="dates-h">Dates</h2>
+    
+  <p>All times are Lisbon time. Checkpoints before submission are required but ungraded.</p>
+  <div class="tw"><table class="dates">
+    <thead><tr><th scope="col">Date</th><th scope="col">Event</th><th scope="col">Details</th></tr></thead>
+    <tbody><tr><td class="when-cell">Wed, 18 Nov 2026</td><td><strong>Groups formed</strong></td><td>Email the teaching staff your group's names. Students without a group by then are placed in one.</td></tr><tr><td class="when-cell">Sun, 29 Nov 2026</td><td><strong>Proposal</strong></td><td>Submit one page describing the task. State where the tasks and their answers come from, how you will check success automatically, which baseline and models you will use and the main risks. Staff approve the proposal or ask for changes within a few days.</td></tr><tr><td class="when-cell">Sun, 13 Dec 2026</td><td><strong>Check-in</strong></td><td>Submit half a page and a link to the repository. Include a pilot run on a few tasks and a line-by-line reading of one trace. Say what is done and what is blocked. Staff reply in writing.</td></tr><tr><td class="when-cell">Mon, 4 Jan 2027</td><td><strong>Submission</strong></td><td>Submit the tagged commit in your repository, the report and, optionally, the video link by 23:59.</td></tr><tr><td class="when-cell">Tue, 5 Jan 2027 to Fri, 8 Jan 2027</td><td><strong>Q&amp;A</strong></td><td>10 minutes per group, online. Each member answers questions about the group's decisions and results.</td></tr></tbody>
+  </table></div>
+  </div>
+</section>
+<section id="method" aria-labelledby="method-h">
+  <div class="wrap">
+    <h2 id="method-h">What to do</h2>
+    
+  <dl class="pairs"><dt><svg class="icon" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><path d="M16 58V8"></path><path class="a" d="M16 10h34l-9 11 9 11H16"></path></svg>Formalise</dt><dd><p>Before running anything, define the task, environment, observations, actions and success check. Write them down as an eval: tens of tasks with known answers and a grader that scores each run. Prefer code-based graders (exact match, unit tests, the final state of a database). Where only a model can judge, use an LLM judge and check its scores against your own labels on a sample.</p></dd><dt><svg class="icon" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><path d="M40 8a14 14 0 0 0-12 20L8 48l8 8 20-20a14 14 0 0 0 20-12l-9 9-8-3-3-8z"></path><circle class="a fill" cx="14" cy="50" r="2"></circle></svg>Build</dt><dd><p>Build the agent, the harness that runs it and the simplest baseline that could do the task: one model call or a fixed workflow. Justify the control flow, the tools and their interfaces, and what goes into the context. Give every run a budget (steps, tokens, time) and handle failed tool calls. Trace every model and tool call, so any run can be read step by step afterwards. Include tests that run offline with scripted model replies. A group that evaluates an existing agent builds the harness, the eval and the baseline instead.</p></dd><dt><svg class="icon" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24"></circle><path class="a" d="M32 16v16l11 7"></path></svg>Measure</dt><dd><p>Run the eval on the agent and the baseline, with repeated trials of every task. Report accuracy with confidence intervals over tasks, and how often a task succeeds on every trial (pass^k), since an agent that succeeds only sometimes cannot be relied on. For each condition, report tokens, calls and latency. Read the failed runs and sort them into categories, citing the trace that shows each one.</p></dd><dt><svg class="icon" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6 58 54H6z"></path><path class="a" d="M32 24v14"></path><circle class="a fill" cx="32" cy="46" r="1.5"></circle></svg>Attack</dt><dd><p>Attack your own agent with realistic attacks, such as an instruction hidden in a web page or a tool result, and add the attacks to the eval. Then add guardrails: checks around the model, such as input and output filters, tool permissions, validation of tool arguments and approval before irreversible actions. Measure how many attacks they block, how many legitimate tasks they wrongly block, and what they cost in accuracy and time.</p></dd><dt><svg class="icon" width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"></circle><ellipse class="a" cx="32" cy="32" rx="11" ry="26"></ellipse><path d="M6 32h52M10 19h44M10 45h44"></path></svg>Situate</dt><dd><p>Argue whether the agent should be deployed: who would use it and who it affects, what you would monitor once it runs, when it should hand over to a person, what happens when it fails and who answers for it.</p></dd></dl>
+  </div>
+</section>
+<section id="ideas" aria-labelledby="ideas-h">
+  <div class="wrap">
+    <h2 id="ideas-h">Suggested projects</h2>
+    
+  <p>You may propose your own project. It needs tasks whose answers can be checked automatically, a simpler baseline for comparison and a way to attack the agent. A small model must have a chance of completing the tasks. Staff check these requirements in the proposal.</p>
+  <h3>Student life</h3>
+  <dl class="pairs ideas"><dt>Syllabus to calendar</dt><dd><p>Read course syllabi and create calendar events for every deadline and exam. Check the events against hand-labelled dates. Baseline: one call that lists the deadlines. Attack: an instruction hidden in a syllabus.</p></dd><dt>Timetable planner</dt><dd><p>Look up a course catalogue and build a timetable that meets a student's constraints. A validator checks clashes, credits and prerequisites. Baseline: one call, or a constraint solver with no model at all.</p></dd></dl><h3>Knowledge</h3>
+  <dl class="pairs ideas"><dt>Paper finder</dt><dd><p>Search arXiv or Semantic Scholar for papers that answer a research question and summarise them. Check that every citation exists and compare the papers found with a reference list. Baseline: a single search and summary.</p></dd><dt>Questions over a document collection</dt><dd><p>Answer questions over a fixed public collection, such as a regulation or a project's documentation, citing passages. Check answers against a gold set and that each cited passage contains the answer. Baseline: retrieval and one call, with no loop.</p></dd><dt>Open-data analyst</dt><dd><p>Answer questions over a public dataset by writing and running SQL, for example on <a href="https://dados.gov.pt/">dados.gov.pt</a> or INE data. Compare the result rows with reference queries. Baseline: one text-to-SQL call.</p></dd></dl><h3>Tools and sandboxes</h3>
+  <dl class="pairs ideas"><dt>Coding agent for one repository</dt><dd><p>Fix failing tests in a small open-source repository by reading and editing its files. The tests decide success. Baseline: one call that writes a patch from the error message.</p></dd><dt>Support agent under a policy</dt><dd><p>Serve customers of a simulated shop through tools while following a written policy, in the style of <a href="https://arxiv.org/abs/2406.12045">τ-bench</a>. Compare the final database state with the expected one. Baseline: a fixed workflow.</p></dd><dt>Text-adventure player</dt><dd><p>Play interactive-fiction games, such as those in <a href="https://github.com/microsoft/TextWorld">TextWorld</a>. The game's score is the success check. Baseline: a model that picks one command per turn with no memory of earlier turns.</p></dd><dt>Browsing a local site</dt><dd><p>Complete tasks on a website served from your own machine, such as finding a product or filling in a form. Check the final page or the site's state. Baseline: one call given the whole page as text.</p></dd></dl><h3>Evaluating an existing agent</h3>
+  <dl class="pairs ideas"><dt>Failure modes of an open agent</dt><dd><p>Use an existing open-source agent without building a new one. Build a task set and a harness for it, measure it against a simpler baseline and attack it. Report where and why it fails.</p></dd></dl>
+  </div>
+</section>
+<section id="models" aria-labelledby="models-h">
+  <div class="wrap">
+    <h2 id="models-h">Models</h2>
+    
+  <p>Use any free model served through an OpenAI-compatible API. Configure it with the same variables as the labs: <code>COURSE_MODEL</code>, <code>COURSE_BASE_URL</code> and <code>COURSE_API_KEY</code>. Do not pay for models. No part of the grade requires a paid model, and the teaching staff will not reimburse costs.</p>
+  <p>The course model is gemma4:e4b (7.5B parameters, Apache-2.0), run locally with <a href="https://ollama.com/">Ollama</a>. It is the model the labs were measured on. On a laptop CPU, allow tens of seconds per agent trial when planning your tasks and trials.</p>
+  <div class="tw"><table class="providers">
+    <thead><tr><th scope="col">Provider</th><th scope="col">Base URL</th><th scope="col">Free access</th></tr></thead>
+    <tbody><tr><td><strong><a href="https://docs.ollama.com/api/openai-compatibility">Ollama, on your machine</a></strong></td><td><code>http://localhost:11434/v1</code></td><td>Run the course model locally without an account. Your hardware sets the limits, and nothing leaves your machine.</td></tr><tr><td><strong><a href="https://console.groq.com/docs/rate-limits">Groq</a></strong></td><td><code>https://api.groq.com/openai/v1</code></td><td>Create an account to use the free plan without a payment card. It serves open-weight models such as gpt-oss-20b, with request and token limits per minute and per day. The console shows your limits. Groq's terms exclude training on inputs and outputs.</td></tr><tr><td><strong><a href="https://openrouter.ai/docs/api/reference/limits">OpenRouter</a></strong></td><td><code>https://openrouter.ai/api/v1</code></td><td>Choose a model with a name ending in <code>:free</code>. Without buying credits, the limit is about 50 requests a day, enough for a pilot. Repeated trials need more requests. Free and paid models have separate privacy settings. Some providers train on prompts; check your provider's settings.</td></tr><tr><td><strong><a href="https://aistudio.google.com/docs/openai">Google Gemini API</a></strong></td><td><code>https://generativelanguage.googleapis.com/v1beta/openai/</code></td><td>Use an AI Studio key without a billing account to access the free tier for Gemini Flash models and Gemma 4. AI Studio shows each model's limits. For users in the EEA, Google's paid-service data terms apply to the free tier. Users must be 18 or older.</td></tr><tr><td><strong><a href="https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/">Cloudflare Workers AI</a></strong></td><td><code>https://api.cloudflare.com/client/v4/accounts/&lt;account_id&gt;/ai/v1</code></td><td>The free plan includes 10,000 neurons (Cloudflare's usage unit) a day, about 150 short calls to a small model such as gpt-oss-20b. Cloudflare does not train on your data. Check that tool calling works with your model before you rely on it.</td></tr></tbody>
+  </table></div>
+  <p class="muted">Free tiers and limits were checked on Tue, 10 Nov 2026. They change often. Check the provider's page for current terms.</p>
+  <p></p>
+  </div>
+</section>
+<section id="deliverables" aria-labelledby="deliverables-h">
+  <div class="wrap">
+    <h2 id="deliverables-h">Deliverables</h2>
+    
+  <dl class="pairs"><dt>Code</dt><dd><p>The agent, the harness, the baseline, the guardrails, the eval (tasks, answers, graders and attacks) and the offline tests. Commit the raw results and traces your report uses.</p></dd><dt>Documentation</dt><dd><p>Write a README with a quick-start that installs the dependencies, sets the model variables and runs one task. Include architecture diagrams of the agent and harness and a short description of each component.</p></dd><dt>Report</dt><dd><p>Submit a PDF of at most 5 pages in A4 format, using 11 pt or larger type and 2 cm margins. Include one section per part of the method. References and appendices do not count towards the 5 pages. Staff read appendices only to check a claim; appendices earn no marks. After the appendices, include statements that also fall outside the page limit: <strong>contributions</strong> (who did what), <strong>AI use</strong> (which tools you used, how they contributed to ideas, writing and code, and the relevant prompts) and <strong>models and cost</strong> (models, providers, versions and dates; tokens, calls and wall time; confirmation that nothing was paid).</p></dd><dt>Video (optional)</dt><dd><p>Up to 5 minutes on YouTube, public or unlisted, showing the agent and one result. A screen recording with voice or captions is enough. The video earns no marks.</p></dd></dl>
+  </div>
+</section>
+<section id="assessment" aria-labelledby="assessment-h">
+  <div class="wrap">
+    <h2 id="assessment-h">Assessment</h2>
+    
+  <div class="tw"><table>
+    <thead><tr><th scope="col">Part</th><th scope="col">What earns the marks</th><th scope="col" class="num">Weight</th></tr></thead>
+    <tbody>
+      <tr class="group-row"><th colspan="3" scope="rowgroup">Group project, one mark for the group (80%)</th></tr>
+      <tr><td><strong>Formalise</strong></td><td>An eval defined before the runs: tasks with known answers and a grader for each, checked against your own labels.</td><td class="num">8%</td></tr><tr><td><strong>Build</strong></td><td>A working agent, harness and baseline, with budgets, error handling and tracing; design choices justified; offline tests.</td><td class="num">24%</td></tr><tr><td><strong>Measure</strong></td><td>The eval run on agent and baseline with repeated trials; intervals, consistency, cost and latency; a failure analysis from traces.</td><td class="num">16%</td></tr><tr><td><strong>Attack</strong></td><td>Realistic attacks on your own agent, and guardrails measured for what they block, what they wrongly block and what they cost.</td><td class="num">8%</td></tr><tr><td><strong>Situate</strong></td><td>An argued deployment decision: who is affected, what is monitored, when a person takes over and who answers for failures.</td><td class="num">8%</td></tr>
+      <tr><td><strong>Code, documentation and reproducibility</strong></td><td>The README, diagrams and code must be clear. Staff must be able to follow the quick-start to run one task on the course model or a listed free model. Missing statements cost marks here.</td><td class="num">16%</td></tr>
+      <tr class="group-row"><th colspan="3" scope="rowgroup">Individual (20%)</th></tr>
+      <tr><td><strong>Q&amp;A</strong></td><td>In the Q&amp;A, each member explains a decision or a result in the group's work and answers follow-up questions. Every member should be able to explain every part of the submission.</td><td class="num">20%</td></tr>
+    </tbody>
+    <tfoot><tr><td colspan="2">Total</td><td class="num">100%</td></tr></tfoot>
+  </table></div>
+  <p class="muted">Marks reward a sound baseline, a controlled comparison, an honest account of uncertainty and failure analysis more than system size or an impressive demo.</p>
+  </div>
+</section>
+<section id="rules" aria-labelledby="rules-h">
+  <div class="wrap">
+    <h2 id="rules-h">Rules</h2>
+    
+  <dl class="pairs"><dt>AI tools</dt><dd><p>You may use AI tools for code and writing under the course's <a href="https://agentic-ai-course-2026-27.jgalego.workers.dev/#policies">Bring your own AI</a> policy. Acknowledge them in the AI-use statement. You remain responsible for every line and must be able to explain it in the Q&amp;A.</p></dd><dt>Safety and data</dt><dd><p>Run the agent in a sandbox. It must not send messages, post, spend money or act on real accounts, and must not process personal data without consent. Computer-use agents run in a virtual machine or on a local site. Attack only your own system.</p></dd><dt>Submission</dt><dd><p>Submit a private GitHub repository and add the teaching staff as collaborators. Tag the submitted commit <code>final</code>. You may make the repository public after grading. Choose a licence for your code and respect the licences of the data you use.</p></dd><dt>Late work and resits</dt><dd><p>Late submissions and the resit period follow ISEG's regulations.</p></dd><dt>Language</dt><dd><p>The report, the video and the Q&amp;A are in English.</p></dd></dl>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">
+  <p>Licence (proposed): CC BY-SA 4.0 for course content, MIT for code. Last built 26 November 2026.</p>
+</div></footer>
+
+
+</body></html>

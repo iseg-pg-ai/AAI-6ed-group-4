@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  verify:
+    name: Format, Lint, Strict Typecheck, Tests & Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build dependencies for TextWorld
+        run: sudo apt-get update && sudo apt-get install -y build-essential libffi-dev python3-dev
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync locked environment
+        run: uv sync --locked
+
+      - name: Verify formatting
+        run: uv run ruff format --check --line-length 120 src tests
+
+      - name: Run linter
+        run: uv run ruff check src tests
+
+      - name: Run strict type checker
+        run: uv run pyright src tests
+
+      - name: Run offline tests with coverage threshold
+        run: uv run poe check-cov
+
+      - name: Run dependency vulnerability audit
+        run: uv run poe audit

@@ -1,0 +1,20 @@
+# Normalise line endings across Linux, macOS and Windows.
+* text=auto eol=lf
+
+# Shell launchers must keep LF even on Windows/WSL.
+run text eol=lf
+*.sh text eol=lf
+
+# Windows batch and PowerShell launchers must keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never rewrite bytes.
+*.z8 binary
+*.ulx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.gguf binary

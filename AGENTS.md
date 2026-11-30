@@ -1,0 +1,76 @@
+# Repository Agent Guide (`AAI-6ed-group-4`)
+
+Memory-augmented TextWorld interactive-fiction agent evaluated as an automated QA playtester and accessibility co-player over untrusted user-generated games (ISEG Applied AI/ML, Agentic AI 2026–2027, Group 4).
+
+## Current State
+
+Closed work packages: **WP-00** (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `poethepoet` + `./run` / `run.bat`, centralized stderr logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests).
+
+- **Implemented**: `pyproject.toml`, `.python-version`, `uv.lock`, `run`, `run.bat`, `.gitignore`, `.gitattributes`, `.env.example`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `src/__init__.py`, `src/core/__init__.py`, `src/core/logging.py`, `tests/conftest.py`, `tests/test_smoke.py`, `Docs/implementation_plan.md`, `README.md`, `AGENTS.md`.
+- **Not implemented yet**: `WP-01` through `WP-17` (`src/core/types.py`, `src/core/settings.py`, `src/core/server_launcher.py`, `src/env/`, `src/llm/`, `src/agent/`, `src/guardrails/`, `src/evaluation/`, `eval/`, `results/`, `Docs/architecture/`, `Docs/report/`, `Dockerfile`). Do not describe pending modules or Poe tasks as available in docs or code.
+
+Every source module carries a top-level docstring with a `Ref:` line pointing to `Docs/implementation_plan.md`. Keep that convention for all new modules.
+
+## Environment & Toolchain
+
+- **Manager**: `uv` only (never invoke raw `pip`, `poetry`, or `conda`).
+- **Python Version**: Strictly `>=3.12,<3.13` (enforced in `pyproject.toml` and `.python-version`). Microsoft TextWorld officially supports Python 3.9–3.12 on Linux/macOS (Windows teammates use WSL2 or Docker).
+- **Execution Mode**: `[tool.uv] package = false`. Run modules as `uv run python -m src.<subpackage>.<module>` from repository root; never install `src` as an editable distribution.
+- **Native Headers (Linux/WSL2)**: Building `jericho` / `textworld` requires `build-essential`, `libffi-dev`, and `python3-dev`.
+- **Cross-Platform UTF-8**: `./run` and `run.bat` enforce `PYTHONUTF8=1`. Always use `pathlib.Path`, never hardcoded OS path separators.
+
+## Verification Commands
+
+Run the verification gate before completing work:
+
+```bash
+# 1. Unified 4-step gate (format -> lint -> strict pyright -> offline pytest)
+./run check
+
+# 2. Coverage threshold gate (>= 85% across src/)
+./run check-cov
+
+# 3. Dependency vulnerability audit
+./run audit
+
+# 4. Pre-commit hooks across all files
+./run hooks
+
+# 5. Opt-in slow tests (live TextWorld runtime check)
+uv run pytest -m slow
+```
+
+Individual commands executed by `./run check`:
+
+```bash
+uv run ruff format --line-length 120 src tests
+uv run ruff check src tests
+uv run pyright src tests
+uv run pytest
+```
+
+`pyproject.toml` sets `addopts = "-q --strict-markers -m 'not slow'"`, so `@pytest.mark.slow` tests are deselected by default and unregistered markers fail fast.
+
+## Architecture Invariants (Enforced Across WP-01..WP-17)
+
+- **Strict Pyright & TextWorld Isolation**: `[tool.pyright]` runs in `typeCheckingMode = "strict"`. Isolate all `import textworld` statements strictly inside `src/env/textworld_adapter.py` and `src/env/game_builder.py` behind the typed `TextGameEnv` `Protocol` (`src/env/protocol.py`), keeping narrow `# pyright: ignore[reportMissingTypeStubs]` comments confined to that boundary.
+- **End-to-End Pydantic v2 Contracts**: Define all cross-cutting domain data exchange objects and tool argument schemas in `src/core/types.py` as frozen Pydantic v2 models (`ConfigDict(frozen=True, extra="forbid")`).
+- **Course Model Contract & No Silent Failover**: Read `COURSE_MODEL`, `COURSE_BASE_URL`, and `COURSE_API_KEY` exclusively in `src/core/settings.py`. Never silently fail over across models or serving backends during evaluation sweeps; record exact serving provenance (`model`, `backend_tag`, `quantization`) in every trace and reject mixed-backend aggregation.
+- **Secret Boundary**: Never commit `.env` or log `COURSE_API_KEY` into traces or console output.
+- **Logging Discipline (`src/core/logging.py`)**: `src/__init__.py` attaches `logging.NullHandler()` to logger `"src"`. Call `setup_logging()` strictly inside CLI `main()` entry points, routing logs to `sys.stderr` so `sys.stdout` remains clean for tables and pipes. Never call `print()` in library code paths.
+- **Inform 7 Escaping Gotcha**: When generating adversarial `.z8` worlds (`WP-03`), strip/forbid raw `"` and `[` / `]` in `EntityInfo.desc` because TextWorld interpolates descriptions verbatim into Inform 7 string literals (`CouldNotCompileGameError`).
+
+## Testing Rules
+
+1. Default tests must run 100% offline: no network requests, no API keys, no GPU requirements, and no live LLM calls.
+2. Temporary files must be written strictly to `tmp_path` (or `tmp_workspace`); tests must never mutate tracked `eval/` or `results/` directories.
+3. Prefer constructor dependency injection (fake LLM client, `MockTextGameEnv`) over patching deep internals.
+4. Use `hypothesis` property-based tests for parsers, prompt-injection sanitizers, policy validators, and statistical math.
+5. Keep modules concise (150–250 lines target, 300-line ceiling) and include clear failure messages on assertions.
+
+## Style & Workflow
+
+- **No Emojis**: Zero emojis across code, docstrings, comments, CLI output, markdown docs, commits, and PRs.
+- **Docstrings**: Google-style English docstrings on all public modules, classes, and functions.
+- **Git**: Trunk-based development with short-lived branches (`feat/wp-*`, `fix/*`) merged into `master` after `./run check` and `./run check-cov`.
+- **Synchronized Docs**: Update `README.md`, `AGENTS.md`, and `Docs/implementation_plan.md` in the same commit that closes a work package.
