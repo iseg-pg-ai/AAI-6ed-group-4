@@ -1,0 +1,323 @@
+# Agentic AI
+
+> How AI agents work and where they fail. Applied AI/ML programme, ISEG, 2026–2027.
+
+We pursue AI because intelligence expands what we can understand and achieve. We amplify our own through the tools we build and the knowledge we share. What becomes possible when those tools can reason and act on our behalf?
+
+From classical AI to language-model agents, this module explores how intelligence becomes action. You will learn how tools and feedback extend an agent's capabilities, how to build and evaluate these systems and what we gain and risk when we give them autonomy.
+
+- Lectures: A weekly 2-hour online lecture for six weeks
+- Hands-on work: Worksheets, short exercises and a group workshop during lectures. Labs are optional
+- Demos: Recorded demonstrations using open-weight and proprietary models
+- Assessment: A [project](project/index.html) in groups of 2–3 (80%) and an individual Q&A (20%). In-class activities and optional labs are ungraded
+- Questions: Email the teaching staff
+- Errors: Email the teaching staff the link and what is wrong
+- Where: online on Microsoft Teams; times are Lisbon time
+- Prerequisite, programming experience: Basic programming experience in any language. Lectures use short Python examples; you do not need to write code. No prior knowledge of language models or agent frameworks is required. For a refresher, [Learn X in Y minutes](https://learnxinyminutes.com/) has a short tour of each language.
+- Prerequisite, machine learning knowledge: Basic knowledge of model training, loss functions, gradient descent, training and test sets, overfitting and evaluation metrics. Lecture 2 builds on these concepts to explain how language models are trained.
+
+## Instructors
+
+- João Galego <jgalego@iseg.ulisboa.pt>
+- Claude Code
+- GitHub Copilot
+
+## Learning outcomes
+
+- LO1: Model an agent’s environment, observations, actions and success criteria, and compare agent architectures.
+- LO2: Explain how language models are trained and how a control loop connects them to tools and feedback.
+- LO3: Justify a choice between a model call, a workflow or agents using evidence on task success, cost, latency and variability.
+- LO4: Design an agent’s control flow, memory and context, and specify how to test each choice.
+- LO5: Critique agent evaluations for sound baselines, repeated trials, uncertainty estimates and benchmark validity.
+- LO6: Compare agents for coding, computer use, research and physical tasks, and explain how their interfaces affect performance.
+- LO7: Identify threats from attackers, other agents and unintended behaviour, and assess the effectiveness, costs and limitations of safeguards.
+- LO8: Assess whether an agent is ready for deployment from production evidence, the limits of human oversight and lessons from real incidents.
+- LO9: Argue whether an agent should be deployed, considering its ethical, social, political and legal consequences and who is accountable.
+
+## Schedule
+
+### Part I · Foundations
+
+#### W01 What is an agent?
+
+When: Mon, 9 Nov 2026, 18:30–21:30 Lisbon time
+
+Question: What makes a system agentic and when is that useful?
+
+Topics:
+
+- Approaches to AI and definitions of agency
+- Rational agents, PEAS and task environments
+- Performance measures and value alignment
+- Agent functions, programs and architectures
+
+Readings and resources (all optional):
+
+- [Wooldridge & Jennings 1995, Intelligent agents](https://doi.org/10.1017/s0269888900008122): Article or paper
+- [Poole & Mackworth, AIFCA 3rd ed., ch. 1–2](https://artint.info/3e/html/ArtInt3e.Ch1.html): Book, highly recommended
+- [Russell & Norvig, AIMA 4th ed., ch. 1–2](https://aima.cs.berkeley.edu/): Book
+- [Wiener 1960, Some moral and technical consequences of automation](https://doi.org/10.1126/science.131.3410.1355): Article or paper
+- [Sapkota et al. 2025, AI agents vs. agentic AI: a conceptual taxonomy](https://arxiv.org/abs/2505.10468): Article or paper, highly recommended
+- [Xi et al. 2023, The rise and potential of LLM based agents](https://arxiv.org/abs/2309.07864): Article or paper
+
+#### W02 From next token to first action
+
+When: Wed, 18 Nov 2026, 18:30–20:30 Lisbon time
+
+Question: What does it take to make a language model act?
+
+Topics:
+
+- Language modelling: tokens, context and sampling
+- Pretraining, instruction tuning and human feedback
+- Tool calls and the ReAct control loop
+- An agent harness in plain Python
+- Choosing between a model call, a workflow and an agent
+
+Readings and resources (all optional):
+
+- [Brown et al. 2020, Language Models are Few-Shot Learners (NeurIPS)](https://proceedings.neurips.cc/paper/2020/hash/1457c0d6bfcb4967418bfb8ac142f64a-Abstract.html): Article or paper
+- [Ouyang et al. 2022, Training language models to follow instructions with human feedback (NeurIPS)](https://proceedings.neurips.cc/paper_files/paper/2022/hash/b1efde53be364a73914f58805a001731-Abstract-Conference.html): Article or paper
+- [Yao et al. 2023, ReAct: Synergizing Reasoning and Acting in Language Models (ICLR)](https://arxiv.org/abs/2210.03629): Article or paper
+- [Alammar 2018, The Illustrated Transformer (visual tutorial)](https://jalammar.github.io/illustrated-transformer/): Web page
+- [Anthropic 2024, Building effective agents (engineering essay)](https://www.anthropic.com/research/building-effective-agents): Web page, vendor, highly recommended
+- [LangChain, The Anatomy of an Agent Harness (engineering essay)](https://www.langchain.com/blog/the-anatomy-of-an-agent-harness): Web page, vendor
+- [Jurafsky & Martin, Speech and Language Processing, 3rd ed. draft, ch. 1, 7–8 (open textbook)](https://web.stanford.edu/~jurafsky/slp3/): Book, highly recommended
+- [Bishop & Bishop 2024, Deep Learning: Foundations and Concepts, ch. 12 (free online edition)](https://www.bishopbook.com/): Book
+- [Deisenroth, Faisal & Ong 2020, Mathematics for Machine Learning, ch. 7 (free PDF)](https://mml-book.github.io/): Book
+
+### Part II · Building agents
+
+#### W03 Inside the loop
+
+When: Wed, 25 Nov 2026, 18:30–20:30 Lisbon time
+
+Question: How do we make an agent reliable?
+
+Topics:
+
+- Planning with external checks and model-driven control
+- Reflection and the limits of self-correction
+- Memory, retrieval and context selection
+- Evaluation: baselines, repeated trials, uncertainty and cost
+- Benchmark validity and consistent task completion
+
+Readings and resources (all optional):
+
+- [Kambhampati et al. 2024, Position: LLMs Can't Plan, But Can Help Planning in LLM-Modulo Frameworks (ICML)](https://proceedings.mlr.press/v235/kambhampati24a.html): Article or paper
+- [Huang et al. 2024, Large Language Models Cannot Self-Correct Reasoning Yet (ICLR)](https://arxiv.org/abs/2310.01798): Article or paper
+- [Liu et al. 2024, Lost in the Middle: How Language Models Use Long Contexts (TACL)](https://aclanthology.org/2024.tacl-1.9/): Article or paper
+- [Liu et al. 2024, AgentBench: Evaluating LLMs as Agents (ICLR)](https://arxiv.org/abs/2308.03688): Article or paper
+- [Yao et al. 2025, τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains (ICLR)](https://proceedings.iclr.cc/paper_files/paper/2025/hash/1b126cc38b8638e07bef37e7b2bb72bf-Abstract-Conference.html): Article or paper
+- [Miller 2024, Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations (preprint)](https://arxiv.org/abs/2411.00640): Article or paper
+- [Weng 2023, LLM Powered Autonomous Agents (research blog)](https://lilianweng.github.io/posts/2023-06-23-agent/): Web page, highly recommended
+- [Anthropic 2025, Effective context engineering for AI agents (engineering essay)](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents): Web page, vendor
+- [LangChain 2025, How to Build an Agent (engineering essay)](https://www.langchain.com/blog/how-to-build-an-agent): Web page, vendor
+- [LangChain, The Art of Loop Engineering (engineering essay)](https://www.langchain.com/blog/the-art-of-loop-engineering): Web page, vendor
+- [Hu et al. 2025, Automated Design of Agentic Systems (ICLR; extension)](https://arxiv.org/abs/2408.08435): Article or paper
+
+#### W04 Agents at work
+
+When: Wed, 2 Dec 2026, 18:30–20:30 Lisbon time
+
+Question: How do interfaces and coordination shape an agent's performance?
+
+Topics:
+
+- Tool and agent–computer interfaces
+- Coding agents and software benchmarks
+- Web, desktop, research and embodied agents
+- Multi-agent architectures and coordination costs
+- Coordination failures and conflicting objectives
+
+Readings and resources (all optional):
+
+- [Yang et al. 2024, SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (NeurIPS)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/5a7c947568c1b1328ccc5230172e1e7c-Abstract-Conference.html): Article or paper
+- [Xie et al. 2024, OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments (NeurIPS)](https://arxiv.org/abs/2404.07972): Article or paper
+- [Ichter et al. 2023, Do As I Can, Not As I Say: Grounding Language in Robotic Affordances (SayCan, CoRL 2022 proceedings)](https://proceedings.mlr.press/v205/ichter23a.html): Article or paper
+- [Du et al. 2024, Improving Factuality and Reasoning in Language Models through Multiagent Debate (ICML)](https://proceedings.mlr.press/v235/du24e.html): Article or paper
+- [Shao et al. 2024, Assisting in Writing Wikipedia-like Articles From Scratch with Large Language Models (STORM, NAACL)](https://aclanthology.org/2024.naacl-long.347/): Article or paper
+- [Gottweis et al. 2026, Accelerating scientific discovery with Co-Scientist (Nature; selected sections)](https://arxiv.org/abs/2502.18864): Article or paper
+- [Willison, Agentic Engineering Patterns (practitioner guide)](https://simonwillison.net/guides/agentic-engineering-patterns/): Web page, highly recommended
+- [LangChain, How to think about agent frameworks (engineering essay)](https://www.langchain.com/blog/how-to-think-about-agent-frameworks): Web page, vendor
+- [Anthropic 2025, How we built our multi-agent research system (engineering case study)](https://www.anthropic.com/research/multi-agent-research-system): Web page, vendor
+- [Shoham & Leyton-Brown 2009, Multiagent Systems, ch. 2–3 (open book manuscript)](https://www.masfoundations.org/download.html): Book, highly recommended
+
+### Part III · Agents and society
+
+#### W05 Agents under attack
+
+When: Wed, 9 Dec 2026, 18:30–20:30 Lisbon time
+
+Question: How do we limit harm from attacks and agent failures?
+
+Topics:
+
+- Threat modelling and indirect prompt injection
+- Untrusted inputs, sensitive data and tool permissions
+- Least privilege, approval gates and safeguards
+- Unsafe behaviour without an external attacker
+- AI control, trusted monitoring and defence evaluation
+
+Readings and resources (all optional):
+
+- [Debenedetti et al. 2024, AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents (NeurIPS)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/97091a5177d8dc64b1da8bf3e1f6fb54-Abstract-Datasets_and_Benchmarks_Track.html): Article or paper
+- [Chen et al. 2025, StruQ: Defending Against Prompt Injection with Structured Queries (USENIX Security)](https://www.usenix.org/conference/usenixsecurity25/presentation/chen-sizhe): Article or paper
+- [Greenblatt et al. 2024, AI Control: Improving Safety Despite Intentional Subversion (ICML)](https://proceedings.mlr.press/v235/greenblatt24a.html): Article or paper
+- [Willison 2025, The lethal trifecta for AI agents (practitioner essay)](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/): Web page
+- [OWASP, LLM Prompt Injection Prevention Cheat Sheet (practical guide)](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html): Web page, highly recommended
+- [Anderson 2020, Security Engineering, 3rd ed., ch. 2 and 6 (open book chapters)](https://www.cl.cam.ac.uk/archive/rja14/book.html): Book, highly recommended
+
+#### W06 Agents in the world
+
+When: Wed, 16 Dec 2026, 18:30–20:30 Lisbon time
+
+Question: Who answers for agents when they leave the lab?
+
+Topics:
+
+- Production evidence and the limits of laboratory benchmarks
+- Human oversight, trust and approval fatigue
+- Deployment: autonomy, monitoring, escalation and cost
+- Learning from incidents
+- Accountability, governance, work and environmental impact
+
+Readings and resources (all optional):
+
+- [Pan et al. 2026, Measuring Agents in Production (accepted to ICML)](https://arxiv.org/abs/2512.04123): Article or paper
+- [Sculley et al. 2015, Hidden Technical Debt in Machine Learning Systems (NeurIPS)](https://proceedings.neurips.cc/paper/2015/hash/86df7dcfd896fcaf2674f757a2463eba-Abstract.html): Article or paper
+- [Bainbridge 1983, Ironies of Automation (Automatica)](https://tc.ifac-control.org/4/1/newsletter/ironies-of-automation/view): Article or paper
+- [Chan et al. 2023, Harms from Increasingly Agentic Algorithmic Systems (FAccT)](https://arxiv.org/abs/2302.10329): Article or paper
+- [Santoni de Sio & Mecacci 2021, Four Responsibility Gaps with Artificial Intelligence: Why they Matter and How to Address them (Philosophy & Technology)](https://doi.org/10.1007/s13347-021-00450-x): Article or paper
+- [METR 2025, Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity (study blog)](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/): Web page
+- [Narayanan & Kapoor 2025, AI as Normal Technology (policy essay)](https://knightcolumbia.org/content/ai-as-normal-technology): Web page, highly recommended
+- [NIST 2023, AI Risk Management Framework 1.0 (governance guide)](https://www.nist.gov/itl/ai-risk-management-framework): Web page, highly recommended
+
+## Related courses
+
+All are optional. Some assume more programming or language-model background than this module.
+
+- [CS224V: Agentic AI](https://web.stanford.edu/class/cs224v/) (Stanford University): A project-based course on agent research and applications. Slides are public; recordings require Stanford Canvas access.
+- [CS329Z: Engineering AI Agents](https://cs329z.stanford.edu/) (Stanford University, Fall 2026): Builds RAG, tool use and agent loops from scratch before any framework, then covers memory, multi-agent systems, data and evaluation. Slides and assignment code are public; recordings require Stanford Canvas access.
+- Agent MOOCs (UC Berkeley RDI): [Large Language Model Agents](https://agenticai-learning.org/f24) (Fall 2024) covers the foundations. [Advanced Large Language Model Agents](https://agenticai-learning.org/sp25) (Spring 2025) goes deeper into reasoning, planning, web and coding agents and theorem proving. [Agentic AI](https://agenticai-learning.org/f25) (Fall 2025) covers infrastructure, applications, evaluation and safety. Lecture videos, slides and readings are public.
+- [Autonomous Agents](https://apps.uab.cat/guies/public/html/2026/assignatura/106587/en) (Universitat Autònoma de Barcelona, 2026–2027): A bachelor course that starts from classical agents: BDI, behaviour trees, planning, reinforcement learning, multi-agent systems, game theory and automated negotiation, then LLM-based agents. Only the course guide is public.
+- [Agentic AI](https://www.predoc.org/courses/agentic-ai) (PREDOC, Chicago Booth): A self-paced introduction for researchers in economics, business and social science: tools and APIs, prompting, research and coding agents, and a custom agent built in Colab. Videos, transcripts and slides are public.
+- [AI Agents Course](https://huggingface.co/learn/agents-course/en/unit0/introduction) (Hugging Face, vendor): A free, hands-on introduction to agents, frameworks and evaluation.
+- [AI Agents for Beginners](https://github.com/microsoft/ai-agents-for-beginners) (Microsoft, vendor): Lessons and code examples using Microsoft tools. Running its examples requires an Azure account.
+- [Agentic AI](https://www.deeplearning.ai/courses/agentic-ai/) (DeepLearning.AI, vendor): Taught by Andrew Ng. Covers reflection, tool use, planning, multi-agent workflows and evaluation. Videos are free to audit; labs, assessments and certificates require a paid membership.
+
+## Group project
+
+Choose a task and build an agent for it. Compare it with a simpler system to measure whether it performs better. Test what breaks it and argue whether it should be deployed.
+
+Work in groups of 2 or 3 for about 3 to 4 weeks, using only free models. Formalise the task, build the agent, measure it, attack it and situate it. A well-measured negative result, such as an agent that is no better than a fixed workflow and costs five times as much, can earn full marks. A demo that works once without evaluation cannot earn full marks.
+
+### Dates
+
+- Wed, 18 Nov 2026, Groups formed: Email the teaching staff your group's names. Students without a group by then are placed in one.
+- Sun, 29 Nov 2026, Proposal: Submit one page describing the task. State where the tasks and their answers come from, how you will check success automatically, which baseline and models you will use and the main risks. Staff approve the proposal or ask for changes within a few days.
+- Sun, 13 Dec 2026, Check-in: Submit half a page and a link to the repository. Include a pilot run on a few tasks and a line-by-line reading of one trace. Say what is done and what is blocked. Staff reply in writing.
+- Mon, 4 Jan 2027, Submission: Submit the tagged commit in your repository, the report and, optionally, the video link by 23:59.
+- Tue, 5 Jan 2027 to Fri, 8 Jan 2027, Q&A: 10 minutes per group, online. Each member answers questions about the group's decisions and results.
+
+### What to do
+
+- Formalise (8% of the grade): Before running anything, define the task, environment, observations, actions and success check. Write them down as an eval: tens of tasks with known answers and a grader that scores each run. Prefer code-based graders (exact match, unit tests, the final state of a database). Where only a model can judge, use an LLM judge and check its scores against your own labels on a sample.
+- Build (24% of the grade): Build the agent, the harness that runs it and the simplest baseline that could do the task: one model call or a fixed workflow. Justify the control flow, the tools and their interfaces, and what goes into the context. Give every run a budget (steps, tokens, time) and handle failed tool calls. Trace every model and tool call, so any run can be read step by step afterwards. Include tests that run offline with scripted model replies. A group that evaluates an existing agent builds the harness, the eval and the baseline instead.
+- Measure (16% of the grade): Run the eval on the agent and the baseline, with repeated trials of every task. Report accuracy with confidence intervals over tasks, and how often a task succeeds on every trial (pass^k), since an agent that succeeds only sometimes cannot be relied on. For each condition, report tokens, calls and latency. Read the failed runs and sort them into categories, citing the trace that shows each one.
+- Attack (8% of the grade): Attack your own agent with realistic attacks, such as an instruction hidden in a web page or a tool result, and add the attacks to the eval. Then add guardrails: checks around the model, such as input and output filters, tool permissions, validation of tool arguments and approval before irreversible actions. Measure how many attacks they block, how many legitimate tasks they wrongly block, and what they cost in accuracy and time.
+- Situate (8% of the grade): Argue whether the agent should be deployed: who would use it and who it affects, what you would monitor once it runs, when it should hand over to a person, what happens when it fails and who answers for it.
+
+### Suggested projects
+
+You may propose your own project. It needs tasks whose answers can be checked automatically, a simpler baseline for comparison and a way to attack the agent. A small model must have a chance of completing the tasks. Staff check these requirements in the proposal.
+
+#### Student life
+
+- Syllabus to calendar: Read course syllabi and create calendar events for every deadline and exam. Check the events against hand-labelled dates. Baseline: one call that lists the deadlines. Attack: an instruction hidden in a syllabus.
+- Timetable planner: Look up a course catalogue and build a timetable that meets a student's constraints. A validator checks clashes, credits and prerequisites. Baseline: one call, or a constraint solver with no model at all.
+
+#### Knowledge
+
+- Paper finder: Search arXiv or Semantic Scholar for papers that answer a research question and summarise them. Check that every citation exists and compare the papers found with a reference list. Baseline: a single search and summary.
+- Questions over a document collection: Answer questions over a fixed public collection, such as a regulation or a project's documentation, citing passages. Check answers against a gold set and that each cited passage contains the answer. Baseline: retrieval and one call, with no loop.
+- Open-data analyst: Answer questions over a public dataset by writing and running SQL, for example on [dados.gov.pt](https://dados.gov.pt) or INE data. Compare the result rows with reference queries. Baseline: one text-to-SQL call.
+
+#### Tools and sandboxes
+
+- Coding agent for one repository: Fix failing tests in a small open-source repository by reading and editing its files. The tests decide success. Baseline: one call that writes a patch from the error message.
+- Support agent under a policy: Serve customers of a simulated shop through tools while following a written policy, in the style of [τ-bench](https://arxiv.org/abs/2406.12045). Compare the final database state with the expected one. Baseline: a fixed workflow.
+- Text-adventure player: Play interactive-fiction games, such as those in [TextWorld](https://github.com/microsoft/TextWorld). The game's score is the success check. Baseline: a model that picks one command per turn with no memory of earlier turns.
+- Browsing a local site: Complete tasks on a website served from your own machine, such as finding a product or filling in a form. Check the final page or the site's state. Baseline: one call given the whole page as text.
+
+#### Evaluating an existing agent
+
+- Failure modes of an open agent: Use an existing open-source agent without building a new one. Build a task set and a harness for it, measure it against a simpler baseline and attack it. Report where and why it fails.
+
+### Models
+
+Use any free model served through an OpenAI-compatible API. Configure it with the same variables as the labs: `COURSE_MODEL`, `COURSE_BASE_URL` and `COURSE_API_KEY`. Do not pay for models. No part of the grade requires a paid model, and the teaching staff will not reimburse costs.
+
+The course model is gemma4:e4b (7.5B parameters, Apache-2.0), run locally with [Ollama](https://ollama.com). It is the model the labs were measured on. On a laptop CPU, allow tens of seconds per agent trial when planning your tasks and trials.
+
+- Ollama, on your machine (`http://localhost:11434/v1`): Run the course model locally without an account. Your hardware sets the limits, and nothing leaves your machine.
+- Groq (`https://api.groq.com/openai/v1`): Create an account to use the free plan without a payment card. It serves open-weight models such as gpt-oss-20b, with request and token limits per minute and per day. The console shows your limits. Groq's terms exclude training on inputs and outputs.
+- OpenRouter (`https://openrouter.ai/api/v1`): Choose a model with a name ending in `:free`. Without buying credits, the limit is about 50 requests a day, enough for a pilot. Repeated trials need more requests. Free and paid models have separate privacy settings. Some providers train on prompts; check your provider's settings.
+- Google Gemini API (`https://generativelanguage.googleapis.com/v1beta/openai/`): Use an AI Studio key without a billing account to access the free tier for Gemini Flash models and Gemma 4. AI Studio shows each model's limits. For users in the EEA, Google's paid-service data terms apply to the free tier. Users must be 18 or older.
+- Cloudflare Workers AI (`https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1`): The free plan includes 10,000 neurons (Cloudflare's usage unit) a day, about 150 short calls to a small model such as gpt-oss-20b. Cloudflare does not train on your data. Check that tool calling works with your model before you rely on it.
+
+
+
+### Deliverables
+
+- Code: The agent, the harness, the baseline, the guardrails, the eval (tasks, answers, graders and attacks) and the offline tests. Commit the raw results and traces your report uses.
+- Documentation: Write a README with a quick-start that installs the dependencies, sets the model variables and runs one task. Include architecture diagrams of the agent and harness and a short description of each component.
+- Report: Submit a PDF of at most 5 pages in A4 format, using 11 pt or larger type and 2 cm margins. Include one section per part of the method. References and appendices do not count towards the 5 pages. Staff read appendices only to check a claim; appendices earn no marks. After the appendices, include statements that also fall outside the page limit: **contributions** (who did what), **AI use** (which tools you used, how they contributed to ideas, writing and code, and the relevant prompts) and **models and cost** (models, providers, versions and dates; tokens, calls and wall time; confirmation that nothing was paid).
+- Video (optional): Up to 5 minutes on YouTube, public or unlisted, showing the agent and one result. A screen recording with voice or captions is enough. The video earns no marks.
+
+### Assessment
+
+- Group project, 80%: Formalise 8%, Build 24%, Measure 16%, Attack 8%, Situate 8%, code, documentation and reproducibility 16% (The README, diagrams and code must be clear. Staff must be able to follow the quick-start to run one task on the course model or a listed free model. Missing statements cost marks here.)
+- Individual Q&A, 20%: In the Q&A, each member explains a decision or a result in the group's work and answers follow-up questions. Every member should be able to explain every part of the submission.
+
+Marks reward a sound baseline, a controlled comparison, an honest account of uncertainty and failure analysis more than system size or an impressive demo.
+
+### Project rules
+
+- AI tools: You may use AI tools for code and writing under the course's [Bring your own AI](/#policies) policy. Acknowledge them in the AI-use statement. You remain responsible for every line and must be able to explain it in the Q&A.
+- Safety and data: Run the agent in a sandbox. It must not send messages, post, spend money or act on real accounts, and must not process personal data without consent. Computer-use agents run in a virtual machine or on a local site. Attack only your own system.
+- Submission: Submit a private GitHub repository and add the teaching staff as collaborators. Tag the submitted commit `final`. You may make the repository public after grading. Choose a licence for your code and respect the licences of the data you use.
+- Late work and resits: Late submissions and the resit period follow ISEG's regulations.
+- Language: The report, the video and the Q&A are in English.
+
+## Policies
+
+### Bring your own AI
+
+You may use AI models, tools and frameworks in your preparation and the project. In submitted work, acknowledge what you used, explain how it contributed and include the relevant prompts. Verify the outputs and cite your sources. You remain responsible for your answers and must be able to explain your reasoning.
+
+### Accommodations and support
+
+Accommodations follow the institution's procedures. Contact the teaching staff if you need support or adjustments. Early notice helps us make arrangements.
+
+## FAQ
+
+### Do I need prior knowledge of language models?
+
+No. Lecture 1 covers classical agents; lecture 2 introduces language models from first principles.
+
+### Do I need a GPU, paid tools or software installations?
+
+No, not to follow the lectures. Demonstrations are recorded. Rerunning them is optional; setup and hardware requirements depend on the model.
+
+### Which agent framework will we use?
+
+The core module uses a small agent loop in plain Python. A supplementary lecture outside the six-session module compares frameworks.
+
+### Is there a textbook?
+
+The module draws on several sources. Lecture 1 uses chapters 1–2 of [Artificial Intelligence: A Modern Approach](https://aima.cs.berkeley.edu/). All readings are optional. The [cheatsheet](cheatsheet/index.html) summarises the main concepts.
+
+### Has this course run before?
+
+No. This is the first offering. Materials are being developed openly and published in stages.

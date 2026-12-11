@@ -1,61 +1,146 @@
-# AAI-6ed-group-4 — Text-Adventure QA & Accessibility Agent
+# AAI-6ed-group-4 — Autonomous Text-Adventure QA Agent
 
-Group 4 project for **Agentic AI (ISEG Applied AI/ML, 2026–2027)**.
+Group 4 project for **Agentic AI (ISEG Applied AI/ML, 2026–2027)** — Vítor Antunes, José Galão, Raquel Rocha.
 
-We build, evaluate, and attack a memory-augmented tool-using LLM agent playing interactive-fiction games in **Microsoft TextWorld**, framed as an **automated QA playtester and accessibility co-player operating over untrusted, user-generated interactive-fiction games**. A stateless single-turn command selector serves as the controlled baseline.
+We build, evaluate, and attack an autonomous tool-using LLM agent playing procedurally generated interactive-fiction games in **Microsoft TextWorld**, evaluated through the real-world lens of an **automated QA playtester operating over untrusted, user-generated text games**. A stateless single-turn command selector serves as the controlled baseline, and we evaluate both a **plain Python harness** and a **thin LangGraph state-graph harness** directly over the OpenAI SDK (with Pydantic v2 schemas and JSONL tracing).
 
-Full engineering specification, data contracts, security matrix, statistical methodology, and work-package roadmap live in [`Docs/implementation_plan.md`](Docs/implementation_plan.md). Repository conventions live in [`AGENTS.md`](AGENTS.md).
+- Engineering specification & WP contracts: [`Docs/implementation_plan.md`](Docs/implementation_plan.md)
+- Submitted proposal: [`Docs/G4 - Proposta - Text-Adventure Player V3.pdf`](Docs/G4%20-%20Proposta%20-%20Text-Adventure%20Player%20V3.pdf)
+- Repository conventions & invariants: [`AGENTS.md`](AGENTS.md)
 
 ## Current Status
 
-- **Completed**: `WP-00` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0`), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, and green-start offline smoke tests.
-- **Planned (`WP-01` – `WP-17`)**: Pydantic domain contracts & settings, TextWorld adapter & 30 clean + 15 paired adversarial `.z8` game suite, OpenAI-compatible LLM client & dual-path tool parser, stateless baseline, ReAct memory agent & harness, layered guardrails, statistical analysis & plots, failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `Dockerfile`.
+- **Completed**: `WP-00` & `WP-00b` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, and green-start offline smoke tests.
+- **Planned (`WP-01` – `WP-17` & `WP-J1` – `WP-J5`)**: Pydantic domain contracts & settings, TextWorld adapter & 30 clean + 15 paired adversarial `.z8` game suite, OpenAI-compatible LLM client & dual-path tool parser, stateless baseline, ReAct memory agent & plain-Python harness (`WP-07`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's pure-Python non-blocking track (`WP-J1`–`WP-J5`: security patterns, eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
 
-## Prerequisites
+---
 
-- **OS**: Linux or macOS natively; Windows users must run inside **WSL2 (Ubuntu)** because Microsoft TextWorld (`jericho`) compiles native C extensions for Linux/macOS.
-- **Native build tools (Linux / WSL2)**:
-  ```bash
-  sudo apt-get update && sudo apt-get install -y build-essential libffi-dev python3-dev curl git
-  ```
-- **Package manager**: [`uv`](https://docs.astral.sh/uv/) (manages Python `3.12` automatically via `.python-version`).
+## Choose Your Setup
 
-## Quick-Start (Current WP-00 State)
+Pick whichever path matches your laptop and work package:
 
-```bash
-# 1. Install the locked Python 3.12 environment (including TextWorld and dev tools)
+| Track / Goal | Recommended Setup | Needs TextWorld? |
+|---|---|---|
+| **José's track (`WP-J1`–`WP-J5`) on Windows** | **Option 1: Native Windows** (zero Docker/WSL required) | No — 100% pure Python |
+| **Windows needing full TextWorld / `.z8` games** | **Option 2: Docker Desktop** (1-click VS Code Dev Container or 3 CLI commands) | Yes (inside container) |
+| **Windows wanting native Linux speed** | **Option 3: WSL2 (Ubuntu)** | Yes |
+| **Linux / macOS** | **Option 4: Native Linux / macOS** | Yes |
+
+### Option 1 — Native Windows (Fastest for `WP-J1` – `WP-J5`, No WSL/Docker)
+
+`pyproject.toml` skips `textworld` automatically on `win32`, so you can develop, lint, type-check, and run offline `pytest` tests natively in Windows PowerShell:
+
+```powershell
+# 1. Install uv (once per machine)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# 2. Clone, sync Python 3.12 + dev tools, and verify everything passes
+git clone git@github.com:iseg-pg-ai/AAI-6ed-group-4.git
+cd AAI-6ed-group-4
 uv sync
-
-# 2. Run the 4-step verification gate (ruff format -> ruff check -> pyright strict -> offline pytest)
-./run check
-
-# 3. Verify >= 85% coverage and zero known dependency vulnerabilities
-./run check-cov
-./run audit
-
-# 4. Optional: verify the live TextWorld runtime imports on this host
-uv run pytest -m slow
+.\run.bat check
+.\run.bat check-cov
 ```
 
-Install local pre-commit hooks (sub-second Ruff formatting/linting on commit):
+*(Note: in Windows `cmd.exe` you can type `run check` directly; in PowerShell use `.\run.bat check` or `uv run poe check`.)*
+
+### Option 2 — Windows + Docker Desktop (Full Linux + TextWorld, Zero WSL Setup)
+
+If you want to run live TextWorld `.z8` games or mirror the exact CI/grading Linux environment on Windows:
+
+1. Install **Docker Desktop** for Windows and start it.
+2. **Easiest (1-click in VS Code):** Install the **Dev Containers** extension, open the cloned repository folder in VS Code, and click **Reopen in Container** when prompted (or `Ctrl+Shift+P` -> `Dev Containers: Reopen in Container`). VS Code opens straight inside a pre-built Linux Python 3.12 + TextWorld workspace with Ruff and Pyright ready.
+3. **Or from PowerShell (3 commands):**
+   ```powershell
+   docker compose build
+   docker compose run --rm dev ./run check
+   docker compose run --rm dev bash
+   ```
+   - To test live TextWorld inside the container: `docker compose run --rm dev uv run pytest -m slow`
+   - **Host Ollama tip:** `docker-compose.yml` maps `host.docker.internal`, so set `COURSE_BASE_URL=http://host.docker.internal:11434/v1` in `.env` when running Ollama on Windows.
+
+### Option 3 — Windows + WSL2 (Ubuntu)
+
+If you prefer a full native Linux terminal on Windows:
+
+```powershell
+# 1. In an Administrator PowerShell (reboot if WSL was not previously installed):
+wsl --install -d Ubuntu
+```
+
+Inside the **Ubuntu** terminal:
+
+```bash
+# 2. Install C build headers needed by TextWorld / jericho
+sudo apt-get update && sudo apt-get install -y build-essential libffi-dev python3-dev curl git
+
+# 3. Install uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
+exec $SHELL
+
+# 4. IMPORTANT: Clone inside the Linux filesystem (~/Projects/...), NEVER under /mnt/c/...
+#    (Git/uv/pytest are 5-10x slower across /mnt/c and line endings/permissions break.)
+mkdir -p ~/Projects && cd ~/Projects
+git clone git@github.com:iseg-pg-ai/AAI-6ed-group-4.git
+cd AAI-6ed-group-4
+
+# 5. Sync environment, run checks, and open VS Code connected to WSL
+uv sync
+./run check
+code .
+```
+
+### Option 4 — Native Linux / macOS
+
+Prerequisites: `build-essential libffi-dev python3-dev curl git` (Ubuntu/Debian) or Xcode Command Line Tools (`xcode-select --install` on macOS), plus [`uv`](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+./run check
+./run check-cov
+./run audit
+uv run pytest -m slow   # Optional: verify live TextWorld runtime imports
+```
+
+Optional local Git hooks (runs sub-second Ruff format/lint on every commit):
 
 ```bash
 uv run pre-commit install
 ./run hooks
 ```
 
+---
+
+## Daily Contributor Workflow (`WP-J1` – `WP-J5`)
+
+Every package in José's track (`Docs/implementation_plan.md`, section 6) is pure Python, depends only on `WP-01`, and follows the same 4-step workflow as `CVGAI-6ed-group-4`:
+
+```bash
+git checkout master && git pull
+git checkout -b feat/wp-j1-guardrail-patterns
+
+# ... implement module + tests in tmp_path (zero textworld imports) ...
+
+./run check       # or .\run.bat check on Windows PowerShell
+./run check-cov   # must stay >= 85% across src/
+```
+
+Open a short PR (`<= ~250` lines net diff) summarizing what it does, how it was tested, and any open questions (see the checklist in `Docs/implementation_plan.md`, section 9).
+
+---
+
 ## Model Configuration (`COURSE_*` Variables)
 
 When the agent runner lands (`WP-01` / `WP-04` / `WP-07`), all free OpenAI-compatible endpoints are configured via the course standard variables (copy `.env.example` to `.env`; never commit `.env`):
 
 - `COURSE_MODEL` (default: `gemma4:e4b`)
-- `COURSE_BASE_URL` (default: `http://localhost:11434/v1` for Ollama; also supports local `llama-server --jinja` and Google AI Studio free tier `https://generativelanguage.googleapis.com/v1beta/openai/`)
+- `COURSE_BASE_URL` (default: `http://localhost:11434/v1` for Ollama; use `http://host.docker.internal:11434/v1` from Docker; also supports local `llama-server --jinja` and Google AI Studio free tier `https://generativelanguage.googleapis.com/v1beta/openai/`)
 - `COURSE_API_KEY` (default: `ollama`)
 
 ## Work-Package Roadmap & Milestones
 
-See [`Docs/implementation_plan.md`](Docs/implementation_plan.md) (section 5) for the full `WP-00`–`WP-17` table:
+See [`Docs/implementation_plan.md`](Docs/implementation_plan.md) (sections 5–6) for the full `WP-00`–`WP-17` and `WP-J1`–`WP-J5` roadmap:
 
-- **Check-in (Sun, 13 Dec 2026)**: `WP-00` – `WP-09` (frozen `.z8` eval suite, baseline, ReAct agent, harness, offline tests, 6-game pilot run, and line-by-line trace reading).
-- **Guardrails & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` (layered defenses, standard + adaptive attacks, full controlled GPU sweep, statistical tables/plots, team failure taxonomy).
-- **Final Submission (Mon, 4 Jan 2027)**: `WP-16` – `WP-17` (C4/architecture diagrams, <= 5-page A4 report + required statements, clean-room `Dockerfile` quick-start audit, tagged `final`).
+- **Check-in (Sun, 13 Dec 2026)**: `WP-00` – `WP-09` (frozen `.z8` eval suite, baseline, ReAct agent, plain-Python harness, offline tests, 6-game pilot run, and line-by-line trace reading).
+- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` + `WP-J1`–`WP-J5` (layered defenses, standard + adaptive attacks, thin LangGraph `StateGraph`, full controlled GPU sweep, statistical tables/plots, team failure taxonomy).
+- **Final Submission (Mon, 4 Jan 2027)**: `WP-16` – `WP-17` (C4/architecture diagrams, <= 5-page A4 report + required statements, clean-room quick-start audit, tagged `final`).

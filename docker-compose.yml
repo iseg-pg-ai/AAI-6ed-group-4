@@ -1,0 +1,17 @@
+services:
+  dev:
+    build: .
+    working_dir: /app
+    volumes:
+      - .:/app
+      # Isolate the Linux container venv from any host Windows/macOS .venv
+      - /app/.venv
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      # Lets the container reach Ollama / llama-server running on the Windows/macOS host
+      - "host.docker.internal:host-gateway"
+    stdin_open: true
+    tty: true
+    command: ["./run", "check"]

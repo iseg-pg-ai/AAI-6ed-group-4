@@ -1,4 +1,4 @@
-"""Memory-augmented TextWorld QA and accessibility agent under adversarial game content.
+"""Autonomous TextWorld interactive-fiction agent evaluated as a QA playtester under adversarial game content.
 
 Ref: Docs/implementation_plan.md, section 5, WP-00.
 """

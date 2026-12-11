@@ -1,0 +1,23 @@
+{
+  "name": "AAI-6ed-group-4 (Linux Python 3.12 + TextWorld)",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "dev",
+  "workspaceFolder": "/app",
+  "remoteEnv": {
+    "PYTHONUTF8": "1"
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/app/.venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["tests"]
+      },
+      "extensions": [
+        "ms-python.python",
+        "charliermarsh.ruff",
+        "ms-python.vscode-pyright"
+      ]
+    }
+  }
+}

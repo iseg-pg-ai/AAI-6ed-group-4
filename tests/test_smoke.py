@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.metadata
 import io
 import logging
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,10 @@ def test_repository_layout_exists(repo_root: Path) -> None:
         ".env.example",
         ".pre-commit-config.yaml",
         ".github/workflows/ci.yml",
+        ".dockerignore",
+        "Dockerfile",
+        "docker-compose.yml",
+        ".devcontainer/devcontainer.json",
         "run",
         "run.bat",
         "AGENTS.md",
@@ -108,9 +113,10 @@ def test_tmp_workspace_fixture_creates_isolated_dirs(tmp_workspace: Path) -> Non
 
 
 @pytest.mark.slow
+@pytest.mark.skipif(sys.platform == "win32", reason="TextWorld requires Linux, macOS, WSL2, or Docker")
 def test_textworld_runtime_is_importable() -> None:
     """Opt-in live check confirming Microsoft TextWorld imports on this Linux/macOS host."""
-    import textworld  # pyright: ignore[reportMissingTypeStubs]
+    import textworld  # pyright: ignore[reportMissingImports, reportMissingTypeStubs]
 
     assert hasattr(textworld, "start"), "expected textworld.start entry point"
     assert hasattr(textworld, "EnvInfos"), "expected textworld.EnvInfos class"

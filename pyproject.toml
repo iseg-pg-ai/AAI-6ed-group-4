@@ -1,7 +1,7 @@
 [project]
 name = "aai-6ed-group-4"
 version = "0.1.0"
-description = "Memory-augmented TextWorld QA and accessibility agent under adversarial game content (ISEG Agentic AI, 6th ed., Group 4)"
+description = "Autonomous TextWorld interactive-fiction agent evaluated as a QA playtester under adversarial game content (ISEG Agentic AI, 6th ed., Group 4)"
 readme = "README.md"
 # Deliberate ceiling: Microsoft TextWorld officially supports Python 3.9-3.12 on Linux/macOS.
 # Pinning 3.12 matches CVGAI-6ed-group-4 and guarantees deterministic uv lock resolution.
@@ -13,7 +13,9 @@ dependencies = [
     "pydantic>=2.10.0",
     "pydantic-settings>=2.7.0",
     "python-dotenv>=1.0.1",
-    "textworld>=1.6.1",
+    # Microsoft TextWorld (jericho) compiles Linux/macOS C extensions; skip on native Windows
+    # so contributors on Windows can run WP-J1..WP-J5 directly (or use Docker/WSL2 for TextWorld).
+    "textworld>=1.6.1; sys_platform != 'win32'",
 ]
 
 [dependency-groups]
