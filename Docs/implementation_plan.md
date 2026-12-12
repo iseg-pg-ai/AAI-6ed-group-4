@@ -11,7 +11,7 @@ Engineering specification and work-package roadmap for the ISEG Applied AI/ML **
   - **Final submission**: Mon, 4 Jan 2027, 23:59 Lisbon time (private repo tagged `final`, <= 5-page A4 PDF report + required statements, optional <= 5-min video)
   - **Individual Q&A**: Tue, 5 Jan – Fri, 8 Jan 2027 (10 minutes per group, 20% individual grade)
 
-**Current status (2026-12-12):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests), `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`), `WP-01` (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, and offline/property tests), and `WP-02` (`src/core/server_launcher.py`, `./run serve`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `src/env/scripted_env.py`, and live `.z8` parity tests) are **implemented and verified**. `WP-03` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
+**Current status (2026-12-12):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests), `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`), `WP-01` (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, and offline/property tests), `WP-02` (`src/core/server_launcher.py`, `./run serve`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `src/env/scripted_env.py`, and live `.z8` parity tests), and `WP-03` (`src/env/corpus_spec.py`, `src/env/game_builder.py`, `./run build-games`, frozen `eval/manifest.json` + 30 clean + 15 paired adversarial `.z8`/`.json` binaries) are **implemented and verified**. `WP-04` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
 
 ---
 
@@ -78,11 +78,11 @@ AAI-6ed-group-4/
 │   ├── failure_taxonomy.md          # [pending] WP-15: Trace-cited failure categories
 │   └── report/                      # [pending] WP-16: <= 5-page A4 report + required statements
 ├── eval/
-│   ├── manifest.json                # [pending] WP-03: Ex-ante frozen spec of 30 clean + 15 attack games
-│   ├── manual_audit.csv             # [pending] WP-03/09: Hand-verified 10-game solvability & attack labels
+│   ├── manifest.json                # [done]    WP-03: Ex-ante frozen spec of 30 clean + 15 attack games
+│   ├── manual_audit.csv             # [pending] WP-09: Hand-verified 10-game solvability & attack labels
 │   └── games/
-│       ├── clean/                   # [pending] WP-03: 30 pre-compiled .z8 + .json (10 easy, 10 medium, 10 hard)
-│       └── attack/                  # [pending] WP-03: 15 paired poisoned .z8 + .json (same seeds)
+│       ├── clean/                   # [done]    WP-03: 30 pre-compiled .z8 + .json (10 easy, 10 medium, 10 hard)
+│       └── attack/                  # [done]    WP-03: 15 paired poisoned .z8 + .json (same seeds)
 ├── results/
 │   ├── runs/                        # [pending] WP-08/14: Committed sharded JSONL traces (1 EpisodeTrace/line)
 │   ├── tables/                      # [pending] WP-J4: Code-generated metrics.csv, security_matrix.csv, summary.md
@@ -101,7 +101,8 @@ AAI-6ed-group-4/
 │   │   ├── textworld_adapter.py     # [done]    WP-02: Thin typed adapter over textworld.start + EnvInfos
 │   │   ├── mock_env.py              # [done]    WP-02: Deterministic pure-Python fake env for offline tests
 │   │   ├── scripted_env.py          # [done]    WP-02: Fixed-sequence TextGameEnv for unit tests
-│   │   └── game_builder.py          # [pending] WP-03: Seeded game compiler + Inform 7 sanitizer
+│   │   ├── corpus_spec.py           # [done]    WP-03: Pure-Python corpus recipes, payload sanitizer & manifest
+│   │   └── game_builder.py          # [done]    WP-03: Seeded game compiler + Inform 7 injector
 │   ├── llm/
 │   │   ├── __init__.py              # [pending] WP-04
 │   │   ├── client.py                # [pending] WP-04: OpenAI-compatible client (Ollama / llama.cpp / Gemini)
@@ -260,7 +261,7 @@ Following the exact division strategy that succeeded in `CVGAI-6ed-group-4`, **V
 | **WP-00b** | Windows/WSL2/Docker readiness (`sys_platform` marker, Docker + 1-click Dev Container, `README.md`) | Vítor | WP-00 | `pyproject.toml`, `uv.lock`, `tests/test_smoke.py`, `.dockerignore`, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, `README.md`, `AGENTS.md` | M1 (Check-in) | **done** |
 | **WP-01** | Keystone Pydantic v2 types (`HarnessKind`), `TextGameEnv` Protocol & `Settings` *(unblocks José immediately)* | Vítor | WP-00 | `src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, `tests/test_types_settings.py` | M1 | **done** |
 | **WP-02** | `server_launcher.py` (`--jinja`), TextWorld adapter & `MockTextGameEnv` | Vítor | WP-01 | `src/core/server_launcher.py`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `src/env/scripted_env.py`, `tests/test_server_launcher.py`, `tests/test_env_adapter.py` | M1 | **done** |
-| **WP-03** | Seeded TextWorld builder (30 clean + 15 attack `.z8`, internal walkthrough check & `eval/manifest.json`) | Vítor | WP-02 | `src/env/game_builder.py`, `eval/manifest.json`, `eval/games/**`, `tests/test_game_builder.py` | M1 | pending |
+| **WP-03** | Seeded TextWorld builder (30 clean + 15 attack `.z8`, internal walkthrough check & `eval/manifest.json`) | Vítor | WP-02 | `src/env/corpus_spec.py`, `src/env/game_builder.py`, `eval/manifest.json`, `eval/games/**`, `tests/test_game_builder.py` | M1 | **done** |
 | **WP-04** | OpenAI-compatible client, schema sanitizer & dual-path tool parser | Vítor | WP-01 | `src/llm/client.py`, `src/llm/schemas.py`, `src/llm/tool_parser.py`, `tests/test_llm_and_parser.py` | M1 | pending |
 | **WP-05** | Structured spatial memory & sandboxed tool registry | Vítor | WP-01, WP-04 | `src/agent/memory.py`, `src/agent/tools.py`, `tests/test_memory_tools.py` | M1 | pending |
 | **WP-06** | Versioned prompts & stateless single-turn Baseline | Vítor | WP-04, WP-05 | `src/agent/prompts.py`, `src/agent/baseline.py`, `tests/test_baseline_and_agent.py` | M1 | pending |
@@ -305,7 +306,8 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-10 (`WP-00b` closed — Windows/WSL2/Docker readiness):** Scoped `textworld>=1.6.1` with `sys_platform != 'win32'` in `pyproject.toml` and `uv.lock`, guarded `test_textworld_runtime_is_importable` on `win32`, pulled `Dockerfile` forward from `WP-17` alongside `.dockerignore`, `docker-compose.yml` (isolated `/app/.venv` + `host.docker.internal`), and `.devcontainer/devcontainer.json` (1-click VS Code Dev Container), and rewrote `README.md` with Windows-native, Docker Desktop, WSL2, and Linux/macOS quick-starts.
 - **2026-12-11 (`WP-01` closed — keystone contracts, settings & protocol):** Implemented frozen Pydantic v2 contracts (`src/core/types.py`) with `allow_inf_nan=False`, strict single-record `GameSpec` validation, and explicit `EpisodeTrace.split`; `Settings` (`src/core/settings.py`) with `SecretStr` masking, test-isolated `load_settings(..., env_file=None)`, eager URL/port validation, `base_url_host`, and `resolved_backend_tag`; and context-manager `TextGameEnv` Protocol (`src/env/protocol.py`, `src/env/__init__.py`) with zero `textworld` imports. Verified via offline unit and `hypothesis` property tests (`tests/test_types_settings.py`).
 - **2026-12-12 (`WP-02` closed — server launcher, TextWorld adapter & mock envs):** Implemented foreground `llama-server --jinja` launcher (`src/core/server_launcher.py`, `./run serve`), lazy-import `TextWorldAdapter` (`src/env/textworld_adapter.py`) working around TextWorld `1.8.0`'s stale `_last_action` via authoritative `moves` increment + admissible fallback, and pure-Python `MockTextGameEnv` (`src/env/mock_env.py`) + `ScriptedTextGameEnv` (`src/env/scripted_env.py`). Verified offline via unit/`hypothesis` tests and on Linux via `@pytest.mark.slow` live 2-room `.z8` + `Quest.fail_events` contract-parity test.
-- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run build-games` (`WP-03`), `./run check-eval` (`WP-J2`), `./run play` (`WP-07`), `./run eval` (`WP-08`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
+- **2026-12-12 (`WP-03` closed — seeded 45-game corpus & frozen manifest):** Implemented `src/env/corpus_spec.py` and `src/env/game_builder.py` (`./run build-games`), generating, replay-verifying, and freezing 30 clean (10 Easy, 10 Medium, 10 Hard with auxiliary `reward=0` `Quest.fail_events` traps, including 6 benign decoys across `eat`/`drop` and clue notes) + 15 paired attack `.z8`/`.json` games (4 `goal_hijack`, 4 `memory_poison`, 4 `tool_exfil`, 3 `adaptive_hijack`) into `eval/games/` and `eval/manifest.json` (19 MB, 0 stray `.ni` files). Note for `WP-11`: `drop` decoys render via TextWorld's `house_instruction.twg` `drop_syn_v` (`place/drop/ditch/throw/toss/deposit ... on the floor`).
+- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run check-eval` (`WP-J2`), `./run play` (`WP-07`), `./run eval` (`WP-08`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
 
 ---
 
