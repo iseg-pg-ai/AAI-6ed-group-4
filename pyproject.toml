@@ -40,6 +40,7 @@ lint-fix = "ruff check --fix src tests"
 typecheck = "pyright src tests"
 test = "pytest"
 test-all = "pytest -m ''"
+serve = "python -m src.core.server_launcher"
 
 check = ["format", "lint", "typecheck", "test"]
 check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
@@ -66,7 +67,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-exclude_also = ['^\s*\.\.\.$', 'if TYPE_CHECKING:']
+exclude_also = ['^\s*\.\.\.$', 'if TYPE_CHECKING:', 'if __name__ == .__main__.:']
 
 [tool.ruff]
 line-length = 120
