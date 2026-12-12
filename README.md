@@ -10,8 +10,8 @@ We build, evaluate, and attack an autonomous tool-using LLM agent playing proced
 
 ## Current Status
 
-- **Completed**: `WP-00` & `WP-00b` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, and green-start offline smoke tests.
-- **Planned (`WP-01` – `WP-17` & `WP-J1` – `WP-J5`)**: Pydantic domain contracts & settings, TextWorld adapter & 30 clean + 15 paired adversarial `.z8` game suite, OpenAI-compatible LLM client & dual-path tool parser, stateless baseline, ReAct memory agent & plain-Python harness (`WP-07`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's pure-Python non-blocking track (`WP-J1`–`WP-J5`: security patterns, eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
+- **Completed**: `WP-00`, `WP-00b` & `WP-01` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, green-start offline smoke tests, and keystone `WP-01` contracts (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`).
+- **Planned (`WP-02` – `WP-17` & `WP-J1` – `WP-J5`)**: TextWorld adapter & 30 clean + 15 paired adversarial `.z8` game suite, OpenAI-compatible LLM client & dual-path tool parser, stateless baseline, ReAct memory agent & plain-Python harness (`WP-07`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's pure-Python non-blocking track (`WP-J1`–`WP-J5`: security patterns, eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
 
 ---
 
