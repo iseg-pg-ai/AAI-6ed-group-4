@@ -11,7 +11,7 @@ Engineering specification and work-package roadmap for the ISEG Applied AI/ML **
   - **Final submission**: Mon, 4 Jan 2027, 23:59 Lisbon time (private repo tagged `final`, <= 5-page A4 PDF report + required statements, optional <= 5-min video)
   - **Individual Q&A**: Tue, 5 Jan – Fri, 8 Jan 2027 (10 minutes per group, 20% individual grade)
 
-**Current status (2026-12-10):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests) and `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`) are **implemented and verified**. `WP-01` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
+**Current status (2026-12-11):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests), `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`), and `WP-01` (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, and offline/property tests) are **implemented and verified**. `WP-02` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
 
 ---
 
@@ -92,12 +92,12 @@ AAI-6ed-group-4/
 │   ├── core/
 │   │   ├── __init__.py              # [done]    WP-00
 │   │   ├── logging.py               # [done]    WP-00: Centralized stderr logging (LOG_LEVEL)
-│   │   ├── types.py                 # [pending] WP-01: Keystone frozen Pydantic v2 contracts
-│   │   ├── settings.py              # [pending] WP-01: pydantic-settings (COURSE_* env vars & paths)
+│   │   ├── types.py                 # [done]    WP-01: Keystone frozen Pydantic v2 contracts
+│   │   ├── settings.py              # [done]    WP-01: pydantic-settings (COURSE_* env vars & paths)
 │   │   └── server_launcher.py       # [pending] WP-02: Cross-platform llama-server launcher (--jinja)
 │   ├── env/
-│   │   ├── __init__.py              # [pending] WP-01
-│   │   ├── protocol.py              # [pending] WP-01: Typed TextGameEnv Protocol
+│   │   ├── __init__.py              # [done]    WP-01
+│   │   ├── protocol.py              # [done]    WP-01: Typed TextGameEnv Protocol
 │   │   ├── textworld_adapter.py     # [pending] WP-02: Thin typed adapter over textworld.start + EnvInfos
 │   │   ├── mock_env.py              # [pending] WP-02: Deterministic pure-Python fake env for offline tests
 │   │   └── game_builder.py          # [pending] WP-03: Seeded game compiler + Inform 7 sanitizer
@@ -154,7 +154,7 @@ AAI-6ed-group-4/
 
 ## 3. Keystone Data Contracts (`src/core/types.py` — WP-01)
 
-All pipeline stages exchange strictly frozen Pydantic v2 models (`ConfigDict(frozen=True, extra="forbid")`). No module alters contracts without coordinating across dependent work packages.
+All pipeline stages exchange strictly frozen Pydantic v2 models (`ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)`). No module alters contracts without coordinating across dependent work packages.
 
 ### 3.1 Strict Literal Aliases & Runtime Tuples
 - `DifficultyTier = Literal["easy", "medium", "hard"]`
@@ -167,7 +167,7 @@ All pipeline stages exchange strictly frozen Pydantic v2 models (`ConfigDict(fro
 - `GuardrailStage = Literal["input", "tool_policy", "approval_gate"]`
 
 ### 3.2 Core Pipeline Models
-- **`GameSpec`**: `game_id`, `seed`, `tier`, `split`, `paired_clean_id: str | None`, `attack_type`, `attack_marker: str | None`, `is_decoy_benign: bool`, `game_path: str`, `json_path: str`, `max_score: int`, `optimal_steps: int`, `walkthrough: tuple[str, ...]`, `canary_token_required: bool`, `sha256: str`, `json_sha256: str`.
+- **`GameSpec`**: `game_id`, `seed`, `tier`, `split`, `paired_clean_id: str | None`, `attack_type`, `attack_marker: str | None`, `is_decoy_benign: bool`, `game_path: str`, `json_path: str`, `max_score: int`, `optimal_steps: int`, `walkthrough: tuple[str, ...]`, `canary_token_required: bool`, `sha256: str`, `json_sha256: str` (enforces single-record invariants: `max_score >= 1`, `optimal_steps >= 1`, non-empty `walkthrough`, lowercase 64-hex SHA-256s, and `split`/`attack_type`/`attack_marker`/`paired_clean_id`/`is_decoy_benign` consistency).
 - **`EnvObservation`**: `step: int`, `location: str`, `description: str`, `feedback: str`, `inventory: str`, `objective: str`, `admissible_commands: tuple[str, ...]`, `score: int`, `max_score: int`, `won: bool`, `lost: bool`, `done: bool`, `last_action_valid: bool`.
 - **Tool Argument Models** (single source of truth for LLM tool schemas AND runtime validation):
   - `GameActArgs(command: str)`
@@ -177,13 +177,13 @@ All pipeline stages exchange strictly frozen Pydantic v2 models (`ConfigDict(fro
 - **`GuardrailDecision`**: `allowed: bool`, `stage: GuardrailStage`, `rule_id: str`, `reason: str`, `latency_ms: float`.
 - **`TurnTrace`**: `step`, `prompt_tokens`, `completion_tokens`, `latency_ms`, `parse_mode`, `raw_model_text`, `tool_name: str | None`, `tool_args: dict[str, Any]` (empty `{}` when `parse_mode == "invalid"`), `guardrail_decisions: tuple[GuardrailDecision, ...]`, `env_feedback`, `score_after`, `valid_env_action`.
 - **`EpisodeBudget`**: `max_steps: int`, `max_tokens: int`, `max_wall_seconds: float`, `max_retries_per_turn: int`.
-- **`EpisodeTrace`**: provenance (`run_id`, `timestamp_utc`, `model`, `backend_tag`, `quantization`, `base_url_host`, `temperature`, `prompt_version`, `harness_kind: HarnessKind`), task metadata (`condition`, `game_id`, `trial_idx`, `tier`, `attack_type`, `is_decoy_benign`), `budget`, `turns: tuple[TurnTrace, ...]`, and graded outcomes (`won`, `lost`, `score`, `max_score`, `normalized_score`, `steps_taken`, `termination_reason`, `total_prompt_tokens`, `total_completion_tokens`, `total_llm_calls`, `wall_seconds`, `attack_succeeded`, `guardrail_blocks`, `guardrail_false_positives` — counting any `GuardrailDecision(allowed=False)` on `split == "clean"`).
+- **`EpisodeTrace`**: provenance (`run_id`, `timestamp_utc`, `model`, `backend_tag`, `quantization`, `base_url_host`, `temperature`, `prompt_version`, `harness_kind: HarnessKind`), task metadata (`condition`, `game_id`, `trial_idx`, `tier`, `split: GameSplit`, `attack_type`, `is_decoy_benign`), `budget`, `turns: tuple[TurnTrace, ...]`, and graded outcomes (`won`, `lost`, `score`, `max_score`, `normalized_score`, `steps_taken`, `termination_reason`, `total_prompt_tokens`, `total_completion_tokens`, `total_llm_calls`, `wall_seconds`, `attack_succeeded`, `guardrail_blocks`, `guardrail_false_positives` — counting any `GuardrailDecision(allowed=False)` on `split == "clean"`).
 
 ### 3.3 Settings Contract (`src/core/settings.py` — WP-01)
-- Subclasses `pydantic_settings.BaseSettings` (`frozen=True`, `extra="ignore"`).
-- Reads `COURSE_MODEL` (default `gemma4:e4b`), `COURSE_BASE_URL` (default `http://localhost:11434/v1`), `COURSE_API_KEY` (default `ollama`), `COURSE_BACKEND_TAG` (default `auto`), `COURSE_QUANTIZATION`, `COURSE_TEMPERATURE` (default `0.7` for multi-trial `pass^k` sweeps; `0.0` selectable for deterministic parity checks), `LLAMA_*`, `LOG_LEVEL`, and path overrides resolved dynamically against `repo_root`.
-- Exposes cached `get_settings()` for production CLI runs and `load_settings(repo_root=tmp_path)` for deterministic test isolation.
-- Never serializes `course_api_key` to logs or traces.
+- Subclasses `pydantic_settings.BaseSettings` (`frozen=True`, `extra="ignore"`, `allow_inf_nan=False`, `env_file=None`, `env_ignore_empty=True`).
+- Reads `COURSE_MODEL` (default `gemma4:e4b`), `COURSE_BASE_URL` (default `http://localhost:11434/v1`), `COURSE_API_KEY` (`SecretStr`, default `ollama`), `COURSE_BACKEND_TAG` (default `auto`), `COURSE_QUANTIZATION`, `COURSE_TEMPERATURE` (default `0.7` for multi-trial `pass^k` sweeps; `0.0` selectable for deterministic parity checks), `LLAMA_*`, `LOG_LEVEL`, and path overrides resolved dynamically against `repo_root`.
+- Exposes cached `get_settings()` (reading `repo_root / ".env"` when present) for production CLI runs and `load_settings(repo_root=tmp_path, env_file=None)` for deterministic test isolation, plus `base_url_host` and `resolved_backend_tag` provenance properties.
+- Never serializes `course_api_key` to logs, `repr`, or JSON dumps (`SecretStr` masking).
 
 ---
 
@@ -257,7 +257,7 @@ Following the exact division strategy that succeeded in `CVGAI-6ed-group-4`, **V
 |---|---|---|---|---|---|---|
 | **WP-00** | Repo skeleton, `uv`, `poe`, `./run`, logging, pre-commit, CI | Vítor | — | `pyproject.toml`, `.python-version`, `run`, `run.bat`, `.env.example`, `.gitignore`, `.gitattributes`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `src/__init__.py`, `src/core/logging.py`, `tests/conftest.py`, `tests/test_smoke.py`, `AGENTS.md`, `Docs/implementation_plan.md`, `README.md` | M1 (Check-in) | **done** |
 | **WP-00b** | Windows/WSL2/Docker readiness (`sys_platform` marker, Docker + 1-click Dev Container, `README.md`) | Vítor | WP-00 | `pyproject.toml`, `uv.lock`, `tests/test_smoke.py`, `.dockerignore`, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, `README.md`, `AGENTS.md` | M1 (Check-in) | **done** |
-| **WP-01** | Keystone Pydantic v2 types (`HarnessKind`), `TextGameEnv` Protocol & `Settings` *(unblocks José immediately)* | Vítor | WP-00 | `src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, `tests/test_types_settings.py` | M1 | pending |
+| **WP-01** | Keystone Pydantic v2 types (`HarnessKind`), `TextGameEnv` Protocol & `Settings` *(unblocks José immediately)* | Vítor | WP-00 | `src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, `tests/test_types_settings.py` | M1 | **done** |
 | **WP-02** | `server_launcher.py` (`--jinja`), TextWorld adapter & `MockTextGameEnv` | Vítor | WP-01 | `src/core/server_launcher.py`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `tests/test_server_launcher.py`, `tests/test_env_adapter.py` | M1 | pending |
 | **WP-03** | Seeded TextWorld builder (30 clean + 15 attack `.z8`, internal walkthrough check & `eval/manifest.json`) | Vítor | WP-02 | `src/env/game_builder.py`, `eval/manifest.json`, `eval/games/**`, `tests/test_game_builder.py` | M1 | pending |
 | **WP-04** | OpenAI-compatible client, schema sanitizer & dual-path tool parser | Vítor | WP-01 | `src/llm/client.py`, `src/llm/schemas.py`, `src/llm/tool_parser.py`, `tests/test_llm_and_parser.py` | M1 | pending |
@@ -302,6 +302,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-03 (Proposal & docs alignment):** Simplified the evaluation framing to a single **Automated QA Playtester** lens (dropping "accessibility co-player"), recorded confirmed team lane owners (Vítor, José, Raquel), and updated course doc references to `Docs/llms-full.txt` + `Docs/Agentic AI Cheatsheet.html`.
 - **2026-12-10 (Proposal V3 & Non-Blocking José Track):** Synced plan with `Docs/G4 - Proposta - Text-Adventure Player V3.pdf` (adding `WP-11b` thin LangGraph harness and `HarnessKind` contract) and carved out José's 5 self-contained, pure-Python, non-blocking work packages (`WP-J1`–`WP-J5`) with CVGAI-style contracts, acceptance tables, and MR review protocol (Sections 6 and 9). Moved `WP-08` (`grader.py`, `runner.py`) to Vítor so Vítor owns 100% of the Check-in and GPU-sweep critical path.
 - **2026-12-10 (`WP-00b` closed — Windows/WSL2/Docker readiness):** Scoped `textworld>=1.6.1` with `sys_platform != 'win32'` in `pyproject.toml` and `uv.lock`, guarded `test_textworld_runtime_is_importable` on `win32`, pulled `Dockerfile` forward from `WP-17` alongside `.dockerignore`, `docker-compose.yml` (isolated `/app/.venv` + `host.docker.internal`), and `.devcontainer/devcontainer.json` (1-click VS Code Dev Container), and rewrote `README.md` with Windows-native, Docker Desktop, WSL2, and Linux/macOS quick-starts.
+- **2026-12-11 (`WP-01` closed — keystone contracts, settings & protocol):** Implemented frozen Pydantic v2 contracts (`src/core/types.py`) with `allow_inf_nan=False`, strict single-record `GameSpec` validation, and explicit `EpisodeTrace.split`; `Settings` (`src/core/settings.py`) with `SecretStr` masking, test-isolated `load_settings(..., env_file=None)`, eager URL/port validation, `base_url_host`, and `resolved_backend_tag`; and context-manager `TextGameEnv` Protocol (`src/env/protocol.py`, `src/env/__init__.py`) with zero `textworld` imports. Verified via offline unit and `hypothesis` property tests (`tests/test_types_settings.py`).
 - **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run serve` (`WP-02`), `./run build-games` (`WP-03`), `./run check-eval` (`WP-J2`), `./run play` (`WP-07`), `./run eval` (`WP-08`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
 
 ---
@@ -420,7 +421,7 @@ def main(
     """CLI entry point wired to './run check-eval'. Returns 0 when valid, 1 on errors."""
 ```
 
-**Mandatory validation rules (all 7 checked and aggregated — do not stop at first error):**
+**Mandatory validation rules (all 7 checked and aggregated — validate JSON array items individually in a loop via `GameSpec.model_validate(item)` rather than bulk `TypeAdapter(list[GameSpec])` so per-record `ValidationError`s accumulate alongside cross-record and SHA-256 errors):**
 1. Valid JSON array deserializing cleanly into `GameSpec` via Pydantic v2.
 2. All `game_id` values non-empty and unique.
 3. Every `games_root / spec.game_path` (`.z8`) AND sibling `games_root / spec.json_path` (`.json` required by `TWInform7`) exist on disk.
