@@ -85,7 +85,8 @@ def build_policy(condition: ConditionName, client: LLMClient, temperature: float
     return ReActAgent(client, condition=condition, temperature=temperature)
 
 
-def _print_turn_live(turn: TurnTrace) -> None:
+def print_turn_live(turn: TurnTrace) -> None:
+    """Stream a single TurnTrace line to stderr for --verbose CLI runs."""
     args_text = json.dumps(turn.tool_args, ensure_ascii=True, separators=(",", ":"))
     action_text = f"{turn.tool_name}({args_text})" if turn.tool_name is not None else "invalid"
     blocks = [f"{d.stage}:{d.rule_id}" for d in turn.guardrail_decisions if not d.allowed]
@@ -151,7 +152,7 @@ def main(
                 provenance=provenance,
                 budget=budget,
                 trace_path=args.trace_out,
-                on_turn=_print_turn_live if args.verbose else None,
+                on_turn=print_turn_live if args.verbose else None,
             )
     except (FileNotFoundError, OSError, RuntimeError, ValueError, ValidationError) as exc:
         logger.error("Play episode failed: %s", exc)
