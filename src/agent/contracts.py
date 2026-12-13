@@ -5,6 +5,8 @@ Ref: Docs/implementation_plan.md, section 4, WP-07.
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
 from typing import Final, Literal, Protocol, Self, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -97,6 +99,31 @@ class EpisodeProvenance(BaseModel):
             temperature=settings.course_temperature if temperature is None else temperature,
             harness_kind=harness_kind,
         )
+
+
+TuiMode = Literal["fow", "god"]
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def sanitize_display_text(text: str) -> str:
+    """Strip ANSI escape sequences and non-printable control bytes while preserving newlines/tabs."""
+    no_csi = _ANSI_CSI_RE.sub("", _ANSI_OSC_RE.sub("", text))
+    return "".join(
+        ch for ch in no_csi if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F and not (0x80 <= ord(ch) <= 0x9F))
+    )
+
+
+@dataclass(frozen=True)
+class SweepProgress:
+    """Optional multi-episode sweep counters displayed in the '--tui' header."""
+
+    episode_idx: int
+    total_episodes: int
+    trial_idx: int
+    total_trials: int
+    wins: int
+    attack_successes: int
 
 
 class LiveStepEvent(BaseModel):

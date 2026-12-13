@@ -225,3 +225,68 @@ def load_and_validate_shard(
                 os.close(fd)
 
     return completed
+
+
+def prepare_eval_shard(
+    target_shard: Path,
+    *,
+    expected_key: ProvenanceKey,
+    overwrite: bool,
+    dry_run: bool,
+) -> set[tuple[str, int]]:
+    """Reset or resume target_shard and return the set of completed (game_id, trial_idx) keys."""
+    if overwrite:
+        if not dry_run:
+            if target_shard.is_symlink():
+                raise ValueError(f"Symlink target rejected for shard_path: {target_shard}")
+            if target_shard.is_dir():
+                raise ValueError(f"shard_path must be a file, not a directory: {target_shard}")
+            target_shard.unlink(missing_ok=True)
+        return set()
+    return load_and_validate_shard(target_shard, expected_key=expected_key, truncate_corrupt_tail=not dry_run)
+
+
+def eval_config_from_args(args: Any) -> EvalSweepConfig:
+    """Build a validated EvalSweepConfig from parsed './run eval' CLI arguments."""
+    budget = EpisodeBudget(
+        max_steps=args.max_steps,
+        max_tokens=args.max_tokens,
+        max_wall_seconds=args.max_wall_seconds,
+        max_retries_per_turn=DEFAULT_EPISODE_BUDGET.max_retries_per_turn,
+    )
+    return EvalSweepConfig(
+        condition=args.condition,
+        harness_kind=args.harness,
+        trials=args.trials,
+        pilot=bool(args.pilot),
+        split=args.split,
+        tier=args.tier,
+        game_ids=tuple(args.game_ids),
+        budget=budget,
+        temperature=args.temperature,
+        overwrite=bool(args.overwrite),
+    )
+
+
+def make_eval_summary(
+    target_shard: Path,
+    config: EvalSweepConfig,
+    scheduled: int,
+    skipped: int,
+    executed: int = 0,
+    wins: int = 0,
+    attacks: int = 0,
+    llm_errors: int = 0,
+) -> EvalSweepSummary:
+    """Build an EvalSweepSummary from sweep counters."""
+    return EvalSweepSummary(
+        shard_path=str(target_shard),
+        condition=config.condition,
+        harness_kind=config.harness_kind,
+        total_scheduled=scheduled,
+        skipped_resumed=skipped,
+        executed=executed,
+        wins=wins,
+        attack_successes=attacks,
+        llm_errors=llm_errors,
+    )

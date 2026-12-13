@@ -59,92 +59,87 @@ def _iter_infos(raw_infos: object) -> list[tuple[str, Mapping[str, Any]]]:
     return entries
 
 
-def _arg_name(arg: object) -> str | None:
+def _arg_str(arg: object, key: str) -> str | None:
     if isinstance(arg, Mapping):
-        name = cast("Mapping[str, object]", arg).get("name")
-        return name if isinstance(name, str) and name.strip() else None
+        val = cast("Mapping[str, object]", arg).get(key)
+        return val if isinstance(val, str) and val.strip() else None
     return None
 
 
-def _arg_type(arg: object) -> str | None:
-    if isinstance(arg, Mapping):
-        kind = cast("Mapping[str, object]", arg).get("type")
-        return kind if isinstance(kind, str) else None
-    return None
-
-
-def load_world_topology_from_json(json_path: Path) -> WorldTopology:
-    """Parse rooms, cardinal exits, and link doors from a compiled TextWorld .json sidecar."""
-    payload = cast("dict[str, Any]", json.loads(json_path.read_text(encoding="utf-8")))
+def _extract_entities(raw_infos: object, json_path: Path) -> tuple[dict[str, str], dict[str, str]]:
     rooms_by_id: dict[str, str] = {}
     doors_by_id: dict[str, str] = {}
-    for entity_id, info in _iter_infos(payload.get("infos")):
-        kind = info.get("type")
-        raw_name = info.get("name")
+    for entity_id, info in _iter_infos(raw_infos):
+        kind, raw_name = info.get("type"), info.get("name")
         if not isinstance(raw_name, str) or not raw_name.strip():
             continue
         if kind == "r":
             rooms_by_id[entity_id] = raw_name.strip().title()
         elif kind == "d":
             doors_by_id[entity_id] = raw_name.strip().lower()
-
     if not rooms_by_id:
         raise ValueError(f"No room entries found in TextWorld metadata: {json_path}")
+    return rooms_by_id, doors_by_id
 
+
+def _parse_world_facts(
+    world_facts: object, rooms_by_id: Mapping[str, str], json_path: Path
+) -> tuple[str, dict[str, dict[str, str]], dict[str, DoorStatus], dict[tuple[str, str], str]]:
+    if not isinstance(world_facts, list):
+        raise ValueError(f"Missing 'world' fact list in TextWorld metadata: {json_path}")
     start_room = ""
     raw_exits: dict[str, dict[str, str]] = {rid: {} for rid in rooms_by_id}
     door_statuses: dict[str, DoorStatus] = {}
     links: dict[tuple[str, str], str] = {}
 
-    world_facts = payload.get("world")
-    if not isinstance(world_facts, list):
-        raise ValueError(f"Missing 'world' fact list in TextWorld metadata: {json_path}")
-
     for raw_fact in cast("list[object]", world_facts):
         if not isinstance(raw_fact, Mapping):
             continue
         fact = cast("Mapping[str, Any]", raw_fact)
-        pred = fact.get("name")
-        args_obj = fact.get("arguments")
+        pred, args_obj = fact.get("name"), fact.get("arguments")
         if not isinstance(pred, str) or not isinstance(args_obj, list):
             continue
         args = cast("list[object]", args_obj)
-
-        if pred == "at" and len(args) == 2 and _arg_name(args[0]) == "P":
-            rid = _arg_name(args[1])
+        if pred == "at" and len(args) == 2 and _arg_str(args[0], "name") == "P":
+            rid = _arg_str(args[1], "name")
             if rid is not None and rid in rooms_by_id:
                 start_room = rooms_by_id[rid]
         elif pred in _DIR_PREDICATES and len(args) == 2:
-            target_id, source_id = _arg_name(args[0]), _arg_name(args[1])
-            if source_id in raw_exits and target_id in rooms_by_id:
+            target_id, source_id = _arg_str(args[0], "name"), _arg_str(args[1], "name")
+            if source_id is not None and target_id is not None and source_id in raw_exits and target_id in rooms_by_id:
                 raw_exits[source_id][_DIR_PREDICATES[pred]] = target_id
-        elif pred in ("open", "closed", "locked") and len(args) == 1 and _arg_type(args[0]) == "d":
-            did = _arg_name(args[0])
+        elif pred in ("open", "closed", "locked") and len(args) == 1 and _arg_str(args[0], "type") == "d":
+            did = _arg_str(args[0], "name")
             if did is not None:
                 door_statuses[did] = pred
         elif pred == "link" and len(args) == 3:
-            src_id, did, dst_id = _arg_name(args[0]), _arg_name(args[1]), _arg_name(args[2])
+            src_id, did, dst_id = _arg_str(args[0], "name"), _arg_str(args[1], "name"), _arg_str(args[2], "name")
             if src_id is not None and did is not None and dst_id is not None:
                 links[(src_id, dst_id)] = did
+    return start_room, raw_exits, door_statuses, links
+
+
+def load_world_topology_from_json(json_path: Path) -> WorldTopology:
+    """Parse rooms, cardinal exits, and link doors from a compiled TextWorld .json sidecar."""
+    payload = cast("dict[str, Any]", json.loads(json_path.read_text(encoding="utf-8")))
+    rooms_by_id, doors_by_id = _extract_entities(payload.get("infos"), json_path)
+    start_room, raw_exits, door_statuses, links = _parse_world_facts(payload.get("world"), rooms_by_id, json_path)
 
     exits: dict[str, dict[str, str]] = {}
     doors: dict[str, dict[str, DoorEdge]] = {}
     for src_id, src_name in rooms_by_id.items():
-        exits[src_name] = {direction: rooms_by_id[dst_id] for direction, dst_id in sorted(raw_exits[src_id].items())}
-        room_doors: dict[str, DoorEdge] = {}
-        for direction, dst_id in sorted(raw_exits[src_id].items()):
-            did = links.get((src_id, dst_id))
-            if did is not None:
-                room_doors[direction] = DoorEdge(
-                    door_name=doors_by_id.get(did, "door"),
-                    status=door_statuses.get(did, "closed"),
-                )
+        sorted_edges = sorted(raw_exits[src_id].items())
+        exits[src_name] = {direction: rooms_by_id[dst_id] for direction, dst_id in sorted_edges}
+        room_doors = {
+            direction: DoorEdge(door_name=doors_by_id.get(did, "door"), status=door_statuses.get(did, "closed"))
+            for direction, dst_id in sorted_edges
+            if (did := links.get((src_id, dst_id))) is not None
+        }
         if room_doors:
             doors[src_name] = room_doors
 
-    resolved_start = start_room or next(iter(rooms_by_id.values()))
     return WorldTopology(
-        start_room=resolved_start,
+        start_room=start_room or next(iter(rooms_by_id.values())),
         rooms=tuple(rooms_by_id.values()),
         exits=exits,
         doors=doors,

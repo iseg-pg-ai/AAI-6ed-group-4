@@ -24,6 +24,7 @@ from src.agent.watch import (
     add_watch_cli_args,
     print_turn_live,
     tui_logging_guard,
+    validate_delay_arg,
     validate_watch_cli_args,
 )
 from src.core.logging import setup_logging
@@ -105,7 +106,7 @@ def main(
         return 2
 
     parser = argparse.ArgumentParser(
-        prog="python -m src.agent.play_cli", description="Run one TextWorld playtest episode."
+        prog="python -m src.agent.play_cli", description="Run one TextWorld playtest episode.", allow_abbrev=False
     )
     target_group = parser.add_mutually_exclusive_group(required=True)
     target_group.add_argument("--game", help="Manifest game_id or path to a compiled .z8 game.")
@@ -120,6 +121,9 @@ def main(
     parser.add_argument("--trace-out", type=Path, default=None, help="Optional JSONL path to append EpisodeTrace.")
     add_watch_cli_args(parser)
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if (delay_err := validate_delay_arg(args.delay)) is not None:
+        sys.stderr.write(delay_err + "\n")
+        return 2
 
     try:
         settings = settings_override or get_settings()

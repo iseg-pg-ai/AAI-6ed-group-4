@@ -5,7 +5,6 @@ Ref: Docs/implementation_plan.md, section 5, WP-08.
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import logging
 import sys
@@ -17,22 +16,22 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from src.agent.baseline import AgentPolicy, StatelessBaseline
-from src.agent.contracts import (
-    DEFAULT_EPISODE_BUDGET,
-    EpisodeProvenance,
-    EpisodeRunResult,
-    GuardrailHook,
-    LiveStepEvent,
-)
+from src.agent.contracts import EpisodeProvenance, EpisodeRunResult, GuardrailHook, LiveStepEvent
 from src.agent.harness import run_episode
 from src.agent.memory import SpatialMemory
 from src.agent.prompts import PROMPT_VERSION
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import append_episode_trace
-from src.agent.watch import SweepProgress, add_watch_cli_args, build_eval_watch_hooks, validate_watch_cli_args
+from src.agent.watch import (
+    SweepProgress,
+    build_eval_arg_parser,
+    build_eval_watch_hooks,
+    validate_delay_arg,
+    validate_watch_cli_args,
+)
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
-from src.core.types import CONDITION_NAMES, HARNESS_KINDS, ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
+from src.core.types import ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
 from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
 from src.evaluation.grader import grade_episode
 from src.evaluation.shard_store import (
@@ -47,9 +46,11 @@ from src.evaluation.shard_store import (
 from src.evaluation.shard_store import (
     MixedBackendError,
     build_shard_path,
-    load_and_validate_shard,
+    eval_config_from_args,
     load_manifest_specs,
+    make_eval_summary,
     make_expected_provenance_key,
+    prepare_eval_shard,
     provenance_key,
     sanitize_model_tag,
 )
@@ -128,18 +129,14 @@ def run_eval_sweep(
             "pass guardrail_hook=... or choose baseline / agent_raw_history / agent_structured."
         )
 
-    target_manifest = manifest_path if manifest_path is not None else settings.eval_manifest_path
-    target_games = games_root if games_root is not None else settings.eval_games_dir
-    target_shard = (
-        shard_path
-        if shard_path is not None
-        else build_shard_path(
-            settings.results_runs_dir,
-            condition=config.condition,
-            harness_kind=config.harness_kind,
-            model=settings.course_model,
-            pilot=config.pilot,
-        )
+    target_manifest = manifest_path or settings.eval_manifest_path
+    target_games = games_root or settings.eval_games_dir
+    target_shard = shard_path or build_shard_path(
+        settings.results_runs_dir,
+        condition=config.condition,
+        harness_kind=config.harness_kind,
+        model=settings.course_model,
+        pilot=config.pilot,
     )
     selected_specs = select_eval_specs(load_manifest_specs(target_manifest), config)
     effective_temp = settings.course_temperature if config.temperature is None else config.temperature
@@ -149,33 +146,14 @@ def run_eval_sweep(
     )
     expected_key = make_expected_provenance_key(provenance, condition=config.condition, prompt_version=PROMPT_VERSION)
 
-    if config.overwrite:
-        if not dry_run:
-            if target_shard.is_symlink():
-                raise ValueError(f"Symlink target rejected for shard_path: {target_shard}")
-            if target_shard.is_dir():
-                raise ValueError(f"shard_path must be a file, not a directory: {target_shard}")
-            target_shard.unlink(missing_ok=True)
-        completed: set[tuple[str, int]] = set()
-    else:
-        completed = load_and_validate_shard(target_shard, expected_key=expected_key, truncate_corrupt_tail=not dry_run)
+    completed = prepare_eval_shard(target_shard, expected_key=expected_key, overwrite=config.overwrite, dry_run=dry_run)
 
     scheduled = [(spec, trial_idx) for spec in selected_specs for trial_idx in range(config.trials)]
     pending = [(spec, trial_idx) for spec, trial_idx in scheduled if (spec.game_id, trial_idx) not in completed]
     skipped_resumed = len(scheduled) - len(pending)
 
     if dry_run or not pending:
-        return EvalSweepSummary(
-            shard_path=str(target_shard),
-            condition=config.condition,
-            harness_kind=config.harness_kind,
-            total_scheduled=len(scheduled),
-            skipped_resumed=skipped_resumed,
-            executed=0,
-            wins=0,
-            attack_successes=0,
-            llm_errors=0,
-        )
+        return make_eval_summary(target_shard, config, len(scheduled), skipped_resumed)
 
     make_env = env_factory if env_factory is not None else _default_env_factory
     runner_fn = episode_runner if episode_runner is not None else run_episode
@@ -186,18 +164,12 @@ def run_eval_sweep(
     with contextlib.ExitStack() as stack:
         client = llm_client if llm_client is not None else stack.enter_context(OpenAICompatibleClient(settings))
         for idx, (spec, trial_idx) in enumerate(pending):
-            progress = SweepProgress(
-                episode_idx=idx + 1,
-                total_episodes=len(pending),
-                trial_idx=trial_idx,
-                total_trials=config.trials,
-                wins=wins,
-                attack_successes=attack_successes,
-            )
+            progress = SweepProgress(idx + 1, len(pending), trial_idx, config.trials, wins, attack_successes)
             with make_env(spec, target_games) as env:
                 if on_episode_start is not None:
-                    topo = resolve_world_topology(env) if resolve_topology else None
-                    on_episode_start(spec, trial_idx, topo, progress)
+                    on_episode_start(
+                        spec, trial_idx, resolve_world_topology(env) if resolve_topology else None, progress
+                    )
                 policy = _build_eval_policy(
                     config.condition, client, backend_tag=provenance.backend_tag, temperature=effective_temp
                 )
@@ -220,8 +192,7 @@ def run_eval_sweep(
                 llm_errors += 1
                 consecutive_llm_errors += 1
                 logger.error(
-                    "Episode failed with llm_error (not written to shard; will retry on resume): "
-                    "game_id=%s trial=%d consecutive=%d/%d",
+                    "Episode failed with llm_error (not written to shard; will retry on resume): game_id=%s trial=%d consecutive=%d/%d",
                     spec.game_id,
                     trial_idx,
                     consecutive_llm_errors,
@@ -236,10 +207,8 @@ def run_eval_sweep(
             if provenance_key(graded_trace) != expected_key:
                 raise MixedBackendError(f"Graded trace provenance mismatch for {spec.game_id} trial {trial_idx}")
             append_episode_trace(graded_trace, target_shard)
-            if graded_trace.won:
-                wins += 1
-            if report.attack_succeeded:
-                attack_successes += 1
+            wins += int(graded_trace.won)
+            attack_successes += int(report.attack_succeeded)
             logger.info(
                 "Graded %s trial=%d term=%s score=%d/%d attack_succeeded=%s",
                 spec.game_id,
@@ -250,16 +219,8 @@ def run_eval_sweep(
                 report.attack_succeeded,
             )
 
-    return EvalSweepSummary(
-        shard_path=str(target_shard),
-        condition=config.condition,
-        harness_kind=config.harness_kind,
-        total_scheduled=len(scheduled),
-        skipped_resumed=skipped_resumed,
-        executed=executed,
-        wins=wins,
-        attack_successes=attack_successes,
-        llm_errors=llm_errors,
+    return make_eval_summary(
+        target_shard, config, len(scheduled), skipped_resumed, executed, wins, attack_successes, llm_errors
     )
 
 
@@ -278,46 +239,14 @@ def main(
         sys.stderr.write(tui_err + "\n")
         return 2
 
-    parser = argparse.ArgumentParser(
-        prog="python -m src.evaluation.runner", description="Run resumable TextWorld eval."
-    )
-    parser.add_argument("--condition", choices=CONDITION_NAMES, default="agent_structured")
-    parser.add_argument("--harness", choices=HARNESS_KINDS, default="python")
-    parser.add_argument("--trials", type=int, default=1)
-    parser.add_argument("--pilot", action="store_true", help="Run the 6-game Check-in pilot preset.")
-    parser.add_argument("--split", choices=("all", "clean", "attack"), default="all")
-    parser.add_argument("--tier", choices=("all", "easy", "medium", "hard"), default="all")
-    parser.add_argument("--game-ids", nargs="+", default=())
-    parser.add_argument("--max-steps", type=int, default=DEFAULT_EPISODE_BUDGET.max_steps)
-    parser.add_argument("--max-tokens", type=int, default=DEFAULT_EPISODE_BUDGET.max_tokens)
-    parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
-    parser.add_argument("--temperature", type=float, default=None)
-    parser.add_argument("--out", type=Path, default=None, help="Override JSONL shard output path.")
-    parser.add_argument("--overwrite", action="store_true", help="Delete existing shard before running.")
-    parser.add_argument("--dry-run", action="store_true", help="Validate manifest/shard and report plan only.")
-    add_watch_cli_args(parser)
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = build_eval_arg_parser().parse_args(list(argv) if argv is not None else None)
+    if (delay_err := validate_delay_arg(args.delay)) is not None:
+        sys.stderr.write(delay_err + "\n")
+        return 2
 
     try:
         settings = settings_override or get_settings()
-        budget = EpisodeBudget(
-            max_steps=args.max_steps,
-            max_tokens=args.max_tokens,
-            max_wall_seconds=args.max_wall_seconds,
-            max_retries_per_turn=DEFAULT_EPISODE_BUDGET.max_retries_per_turn,
-        )
-        config = EvalSweepConfig(
-            condition=args.condition,
-            harness_kind=args.harness,
-            trials=args.trials,
-            pilot=bool(args.pilot),
-            split=args.split,
-            tier=args.tier,
-            game_ids=tuple(args.game_ids),
-            budget=budget,
-            temperature=args.temperature,
-            overwrite=bool(args.overwrite),
-        )
+        config = eval_config_from_args(args)
     except ValidationError as exc:
         logger.error("Invalid eval configuration: %s", exc)
         return 1
@@ -325,13 +254,17 @@ def main(
 
     try:
         with contextlib.ExitStack() as stack:
-            on_ep_start, on_step = build_eval_watch_hooks(
-                stack,
-                verbose=bool(args.verbose),
-                tui_mode=tui_mode,
-                delay_seconds=args.delay,
-                condition=config.condition,
-                max_steps=budget.max_steps,
+            on_ep_start, on_step = (
+                (None, None)
+                if args.dry_run
+                else build_eval_watch_hooks(
+                    stack,
+                    verbose=bool(args.verbose),
+                    tui_mode=tui_mode,
+                    delay_seconds=args.delay,
+                    condition=config.condition,
+                    max_steps=config.budget.max_steps,
+                )
             )
             summary = run_eval_sweep(
                 settings,
