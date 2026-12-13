@@ -87,10 +87,11 @@ def _narrow_backend_tag(raw: object) -> ResolvedBackendTag | None:
     return None
 
 
-def _resolve_backend_tag(
+def resolve_backend_tag(
     llm_client: LLMClient,
     backend_tag: ResolvedBackendTag | None,
 ) -> ResolvedBackendTag:
+    """Resolve and validate the target backend tag from explicit override or client."""
     if backend_tag is not None:
         narrowed = _narrow_backend_tag(backend_tag)
         if narrowed is None:
@@ -127,7 +128,7 @@ class StatelessBaseline:
         ):
             raise ValueError(f"temperature must be finite within [0.0, 2.0], got {temperature!r}")
 
-        resolved_tag = _resolve_backend_tag(llm_client, backend_tag)
+        resolved_tag = resolve_backend_tag(llm_client, backend_tag)
         self._llm_client = llm_client
         self._temperature = temperature
         self._max_tokens = max_tokens
