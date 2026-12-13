@@ -14,7 +14,14 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+import hypothesis.configuration
 import pytest
+
+_CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
+if sys.pycache_prefix is None:
+    sys.pycache_prefix = str(_CACHE_DIR / "pycache")
+os.environ.setdefault("HYPOTHESIS_STORAGE_DIRECTORY", str(_CACHE_DIR / "hypothesis"))
+hypothesis.configuration.set_hypothesis_home_dir(_CACHE_DIR / "hypothesis")
 
 
 def try_symlink_or_skip(src: Path, dst: Path) -> None:

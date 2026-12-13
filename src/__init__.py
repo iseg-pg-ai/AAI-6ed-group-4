@@ -6,6 +6,11 @@ Ref: Docs/implementation_plan.md, section 5, WP-00.
 from __future__ import annotations
 
 import logging
+import sys
+from pathlib import Path
+
+if sys.pycache_prefix is None:
+    sys.pycache_prefix = str(Path(__file__).resolve().parents[1] / ".cache" / "pycache")
 
 __version__ = "0.1.0"
 

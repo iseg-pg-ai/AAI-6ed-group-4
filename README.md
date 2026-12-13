@@ -72,7 +72,7 @@ If you want to run live TextWorld `.z8` games or mirror the exact CI/grading Lin
    docker compose run --rm dev ./run check
    docker compose run --rm dev bash
    ```
-   - To test live TextWorld inside the container: `docker compose run --rm dev uv run pytest -m slow`
+   - To test live TextWorld inside the container: `docker compose run --rm dev ./run test-slow`
    - **Host Ollama tip:** `docker-compose.yml` maps `host.docker.internal`, so set `COURSE_BASE_URL=http://host.docker.internal:11434/v1` in `.env` when running Ollama on Windows.
 
 ### Option 3 — Windows + WSL2 (Ubuntu)
@@ -115,7 +115,7 @@ uv sync
 ./run check
 ./run check-cov
 ./run audit
-uv run pytest -m slow   # Optional: verify live TextWorld runtime imports
+./run test-slow   # Optional: verify live TextWorld runtime imports
 ```
 
 Optional local Git hooks (runs sub-second Ruff format/lint on every commit):
@@ -127,13 +127,13 @@ uv run pre-commit install
 
 ---
 
-## Daily Contributor Workflow (`WP-J1` – `WP-J5`)
+## Daily Contributor Workflow (`WP-J2` – `WP-J5`, `WP-J1` Merged)
 
 Every package in José's track (`Docs/implementation_plan.md`, section 6) is pure Python, depends only on `WP-01`, and follows the same 4-step workflow as `CVGAI-6ed-group-4`:
 
 ```bash
 git checkout master && git pull
-git checkout -b feat/wp-j1-guardrail-patterns
+git checkout -b feat/wp-j2-validate-eval
 
 # ... implement module + tests in tmp_path (zero textworld imports) ...
 
@@ -183,5 +183,5 @@ Both `./run play` and `./run eval` stream clean final summaries to `stdout` and 
 See [`Docs/implementation_plan.md`](Docs/implementation_plan.md) (sections 5–6) for the full `WP-00`–`WP-17` and `WP-J1`–`WP-J5` roadmap:
 
 - **Check-in (Sun, 13 Dec 2026)**: `WP-00` – `WP-09` (frozen `.z8` eval suite, baseline, ReAct agent, plain-Python harness, offline tests, 6-game pilot run, and line-by-line trace reading).
-- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` + `WP-J1`–`WP-J5` (layered defenses, standard + adaptive attacks, thin LangGraph `StateGraph`, full controlled GPU sweep, statistical tables/plots, team failure taxonomy).
+- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` + `WP-J2`–`WP-J5` (layered defenses, standard + adaptive attacks, thin LangGraph `StateGraph`, full controlled GPU sweep, statistical tables/plots, team failure taxonomy).
 - **Final Submission (Mon, 4 Jan 2027)**: `WP-16` – `WP-17` (C4/architecture diagrams, <= 5-page A4 report + required statements, clean-room quick-start audit, tagged `final`).
