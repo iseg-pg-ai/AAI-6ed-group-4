@@ -3,7 +3,7 @@
 Engineering specification and work-package roadmap for the ISEG Applied AI/ML **Agentic AI (2026–2027)** group project. This document defines the technical architecture, data contracts, security evaluation design, statistical methodology, team boundaries, and execution order from Day 0 through the final `final` tag.
 
 - **Course**: Agentic AI (ISEG, 6th edition, Group 4 — Vítor Antunes, José Galão, Raquel Rocha)
-- **Proposal**: [`Docs/G4 - Proposta - Text-Adventure Player V3.pdf`](G4%20-%20Proposta%20-%20Text-Adventure%20Player%20V3.pdf)
+- **Proposal**: [`Docs/proposal-final.pdf`](proposal-final.pdf)
 - **Project track**: Autonomous text-adventure player (Microsoft TextWorld), evaluated through the real-world lens of an **automated QA playtester operating over untrusted, user-generated interactive-fiction games**
 - **Reference date**: 2026-12-10
 - **Hard course deadlines**:
@@ -70,9 +70,10 @@ AAI-6ed-group-4/
 │   └── devcontainer.json            # [done]    WP-00b: 1-click VS Code Linux+TextWorld Dev Container
 ├── .github/workflows/ci.yml         # [done]    WP-00: ruff, pyright strict, pytest-cov, pip-audit
 ├── Docs/
-│   ├── llms-full.txt                # [course]  Full syllabus, schedule, project brief & rubric
-│   ├── Agentic AI Cheatsheet.html   # [course]  Course concepts, metrics & checklists
-│   ├── G4 - Proposta - Text-Adventure Player V3.pdf # [done] Submitted Group 4 proposal (V3)
+│   ├── class-docs/
+│   │   ├── llms-full.txt            # [course]  Full syllabus, schedule, project brief & rubric
+│   │   └── Agentic AI Cheatsheet.html # [course] Course concepts, metrics & checklists
+│   ├── proposal-final.pdf           # [done]    Submitted Group 4 proposal (V3)
 │   ├── implementation_plan.md       # [done]    WP-00: This living plan
 │   ├── architecture/                # [done*]   overview.md (Phase 2); WP-16 expands with C4 + LangGraph PNG/SVG
 │   ├── guides/                      # [done]    contributor_guide.md (Phase 2: 5-min onboarding & WP-J* reuse)
@@ -324,8 +325,8 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 ### 5.5 Delivery Log & Deviations
 
 - **2026-11-30 (`WP-00` closed):** Initialized `pyproject.toml`, `.python-version` (`3.12`), `uv.lock`, `run`, `run.bat`, `.gitignore`, `.gitattributes`, `.env.example`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `src/__init__.py`, `src/core/logging.py`, `tests/conftest.py`, `tests/test_smoke.py`, `AGENTS.md`, `README.md`, and this plan. Verified `textworld 1.8.0` (with `jericho 3.3.1`) builds cleanly on Linux CPython 3.12.13, `pyright` runs in `strict` mode with 0 errors, coverage exceeds 85%, and `pip-audit` reports 0 vulnerabilities.
-- **2026-12-03 (Proposal & docs alignment):** Simplified the evaluation framing to a single **Automated QA Playtester** lens (dropping "accessibility co-player"), recorded confirmed team lane owners (Vítor, José, Raquel), and updated course doc references to `Docs/llms-full.txt` + `Docs/Agentic AI Cheatsheet.html`.
-- **2026-12-10 (Proposal V3 & Non-Blocking José Track):** Synced plan with `Docs/G4 - Proposta - Text-Adventure Player V3.pdf` (adding `WP-11b` thin LangGraph harness and `HarnessKind` contract) and carved out José's 5 self-contained, pure-Python, non-blocking work packages (`WP-J1`–`WP-J5`) with CVGAI-style contracts, acceptance tables, and MR review protocol (Sections 6 and 9). Moved `WP-08` (`grader.py`, `runner.py`) to Vítor so Vítor owns 100% of the Check-in and GPU-sweep critical path.
+- **2026-12-03 (Proposal & docs alignment):** Simplified the evaluation framing to a single **Automated QA Playtester** lens (dropping "accessibility co-player"), recorded confirmed team lane owners (Vítor, José, Raquel), and updated course doc references to `Docs/class-docs/llms-full.txt` + `Docs/class-docs/Agentic AI Cheatsheet.html`.
+- **2026-12-10 (Proposal V3 & Non-Blocking José Track):** Synced plan with `Docs/proposal-final.pdf` (adding `WP-11b` thin LangGraph harness and `HarnessKind` contract) and carved out José's 5 self-contained, pure-Python, non-blocking work packages (`WP-J1`–`WP-J5`) with CVGAI-style contracts, acceptance tables, and MR review protocol (Sections 6 and 9). Moved `WP-08` (`grader.py`, `runner.py`) to Vítor so Vítor owns 100% of the Check-in and GPU-sweep critical path.
 - **2026-12-10 (`WP-00b` closed — Windows/WSL2/Docker readiness):** Scoped `textworld>=1.6.1` with `sys_platform != 'win32'` in `pyproject.toml` and `uv.lock`, guarded `test_textworld_runtime_is_importable` on `win32`, pulled `Dockerfile` forward from `WP-17` alongside `.dockerignore`, `docker-compose.yml` (isolated `/app/.venv` + `host.docker.internal`), and `.devcontainer/devcontainer.json` (1-click VS Code Dev Container), and rewrote `README.md` with Windows-native, Docker Desktop, WSL2, and Linux/macOS quick-starts.
 - **2026-12-11 (`WP-01` closed — keystone contracts, settings & protocol):** Implemented frozen Pydantic v2 contracts (`src/core/types.py`) with `allow_inf_nan=False`, strict single-record `GameSpec` validation, and explicit `EpisodeTrace.split`; `Settings` (`src/core/settings.py`) with `SecretStr` masking, test-isolated `load_settings(..., env_file=None)`, eager URL/port validation, `base_url_host`, and `resolved_backend_tag`; and context-manager `TextGameEnv` Protocol (`src/env/protocol.py`, `src/env/__init__.py`) with zero `textworld` imports. Verified via offline unit and `hypothesis` property tests (`tests/test_types_settings.py`).
 - **2026-12-12 (`WP-J1` closed — pure security & text helpers):** Implemented command normalization, Inform 7 safety/sanitization, case-insensitive observation-tag neutralization, injection signal detection, and canary leak detection in `src/guardrails/patterns.py`; added offline acceptance and `hypothesis` property tests in `tests/test_guardrail_patterns.py`. Verified by `./run check` and `./run check-cov` (97.53% total coverage; `patterns.py` 100%).
@@ -633,7 +634,7 @@ def generate_all_figures(traces: Sequence[EpisodeTrace], output_dir: Path) -> li
 
 ## 7. Statistical Evaluation & Report Artifacts (`WP-J4`, `WP-J5`, `WP-16`)
 
-Directly aligned with `Docs/Agentic AI Cheatsheet.html` (§3.3, §5.2, §6.2–6.4) and `Docs/llms-full.txt`:
+Directly aligned with `Docs/class-docs/Agentic AI Cheatsheet.html` (§3.3, §5.2, §6.2–6.4) and `Docs/class-docs/llms-full.txt`:
 
 1. **Primary metrics (`results/tables/metrics.csv` & `summary.md`)**:
    - Per-condition, per-harness (`python` vs. `langgraph`), and per-tier (`easy`, `medium`, `hard`) win rate and mean normalized score with **95% Wilson CIs** and **task-clustered bootstrap 95% CIs** (resampling `game_id` clusters).

@@ -7,7 +7,7 @@ We build, evaluate, and attack an autonomous tool-using LLM agent playing proced
 - Engineering specification & WP contracts: [`Docs/implementation_plan.md`](Docs/implementation_plan.md)
 - Architecture overview & diagrams: [`Docs/architecture/overview.md`](Docs/architecture/overview.md)
 - Contributor & onboarding guide: [`Docs/guides/contributor_guide.md`](Docs/guides/contributor_guide.md)
-- Submitted proposal: [`Docs/G4 - Proposta - Text-Adventure Player V3.pdf`](Docs/G4%20-%20Proposta%20-%20Text-Adventure%20Player%20V3.pdf)
+- Submitted proposal: [`Docs/proposal-final.pdf`](Docs/proposal-final.pdf)
 - Repository conventions & invariants: [`AGENTS.md`](AGENTS.md)
 
 ## Quick-Start (3 Steps — Teaching Staff & Local Demo)
