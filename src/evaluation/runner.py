@@ -17,25 +17,23 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from src.agent.baseline import AgentPolicy, StatelessBaseline
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, EpisodeProvenance, EpisodeRunResult, GuardrailHook
+from src.agent.contracts import (
+    DEFAULT_EPISODE_BUDGET,
+    EpisodeProvenance,
+    EpisodeRunResult,
+    GuardrailHook,
+    LiveStepEvent,
+)
 from src.agent.harness import run_episode
 from src.agent.memory import SpatialMemory
-from src.agent.play_cli import print_turn_live
 from src.agent.prompts import PROMPT_VERSION
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import append_episode_trace
+from src.agent.watch import SweepProgress, add_watch_cli_args, build_eval_watch_hooks, validate_watch_cli_args
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
-from src.core.types import (
-    CONDITION_NAMES,
-    HARNESS_KINDS,
-    ConditionName,
-    EpisodeBudget,
-    GameSpec,
-    ResolvedBackendTag,
-    TurnTrace,
-)
-from src.env import TextGameEnv, TextWorldAdapter
+from src.core.types import CONDITION_NAMES, HARNESS_KINDS, ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
+from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
 from src.evaluation.grader import grade_episode
 from src.evaluation.shard_store import (
     PILOT_GAME_IDS as PILOT_GAME_IDS,
@@ -85,7 +83,7 @@ class EpisodeRunnerFn(Protocol):
         sandbox_dir: Path | None = None,
         trace_path: Path | None = None,
         clock: Callable[[], float] = time.monotonic,
-        on_turn: Callable[[TurnTrace], None] | None = None,
+        on_step: Callable[[LiveStepEvent], None] | None = None,
     ) -> EpisodeRunResult: ...
 
 
@@ -117,8 +115,9 @@ def run_eval_sweep(
     env_factory: EnvFactory | None = None,
     episode_runner: EpisodeRunnerFn | None = None,
     dry_run: bool = False,
-    on_turn: Callable[[TurnTrace], None] | None = None,
-    on_episode_start: Callable[[GameSpec, int], None] | None = None,
+    on_step: Callable[[LiveStepEvent], None] | None = None,
+    on_episode_start: Callable[[GameSpec, int, WorldTopology | None, SweepProgress], None] | None = None,
+    resolve_topology: bool = False,
 ) -> EvalSweepSummary:
     """Execute a resumable, provenance-locked multi-trial evaluation sweep."""
     if config.harness_kind == "langgraph" and episode_runner is None:
@@ -186,10 +185,19 @@ def run_eval_sweep(
     executed = wins = attack_successes = llm_errors = consecutive_llm_errors = 0
     with contextlib.ExitStack() as stack:
         client = llm_client if llm_client is not None else stack.enter_context(OpenAICompatibleClient(settings))
-        for spec, trial_idx in pending:
-            if on_episode_start is not None:
-                on_episode_start(spec, trial_idx)
+        for idx, (spec, trial_idx) in enumerate(pending):
+            progress = SweepProgress(
+                episode_idx=idx + 1,
+                total_episodes=len(pending),
+                trial_idx=trial_idx,
+                total_trials=config.trials,
+                wins=wins,
+                attack_successes=attack_successes,
+            )
             with make_env(spec, target_games) as env:
+                if on_episode_start is not None:
+                    topo = resolve_world_topology(env) if resolve_topology else None
+                    on_episode_start(spec, trial_idx, topo, progress)
                 policy = _build_eval_policy(
                     config.condition, client, backend_tag=provenance.backend_tag, temperature=effective_temp
                 )
@@ -204,7 +212,7 @@ def run_eval_sweep(
                     qa_report_path=qa_rel_path,
                     sandbox_dir=sandbox_dir,
                     trace_path=None,
-                    on_turn=on_turn,
+                    on_step=on_step,
                 )
             graded_trace, report = grade_episode(result, spec)
             executed += 1
@@ -265,6 +273,11 @@ def main(
 ) -> int:
     """CLI entry point wired to './run eval'."""
     setup_logging()
+    tui_mode, tui_err = validate_watch_cli_args(argv)
+    if tui_err is not None:
+        sys.stderr.write(tui_err + "\n")
+        return 2
+
     parser = argparse.ArgumentParser(
         prog="python -m src.evaluation.runner", description="Run resumable TextWorld eval."
     )
@@ -282,7 +295,7 @@ def main(
     parser.add_argument("--out", type=Path, default=None, help="Override JSONL shard output path.")
     parser.add_argument("--overwrite", action="store_true", help="Delete existing shard before running.")
     parser.add_argument("--dry-run", action="store_true", help="Validate manifest/shard and report plan only.")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Stream live turn-by-turn steps to stderr.")
+    add_watch_cli_args(parser)
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
@@ -310,26 +323,29 @@ def main(
         return 1
     setup_logging(level=settings.log_level)
 
-    def _print_episode_header(spec: GameSpec, trial_idx: int) -> None:
-        print(
-            f"=== {spec.game_id} (trial={trial_idx}, tier={spec.tier}, attack={spec.attack_type}) ===",
-            file=sys.stderr,
-            flush=True,
-        )
-
     try:
-        summary = run_eval_sweep(
-            settings,
-            config,
-            shard_path=args.out,
-            llm_client=llm_client,
-            guardrail_hook=guardrail_hook,
-            env_factory=env_factory,
-            episode_runner=episode_runner,
-            dry_run=bool(args.dry_run),
-            on_turn=print_turn_live if args.verbose else None,
-            on_episode_start=_print_episode_header if args.verbose else None,
-        )
+        with contextlib.ExitStack() as stack:
+            on_ep_start, on_step = build_eval_watch_hooks(
+                stack,
+                verbose=bool(args.verbose),
+                tui_mode=tui_mode,
+                delay_seconds=args.delay,
+                condition=config.condition,
+                max_steps=budget.max_steps,
+            )
+            summary = run_eval_sweep(
+                settings,
+                config,
+                shard_path=args.out,
+                llm_client=llm_client,
+                guardrail_hook=guardrail_hook,
+                env_factory=env_factory,
+                episode_runner=episode_runner,
+                dry_run=bool(args.dry_run),
+                on_step=on_step,
+                on_episode_start=on_ep_start,
+                resolve_topology=(tui_mode == "god"),
+            )
     except (FileNotFoundError, MixedBackendError, OSError, RuntimeError, ValueError, ValidationError) as exc:
         logger.error("Evaluation sweep failed: %s", exc)
         return 1

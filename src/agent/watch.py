@@ -1,0 +1,216 @@
+"""Untruncated '--verbose' streaming, TTY TUI lifecycle, and shared CLI watch helpers.
+
+Ref: Docs/implementation_plan.md, section 4, WP-07 / WP-08.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import logging
+import os
+import sys
+import time
+from collections.abc import Callable, Generator, Sequence
+from types import TracebackType
+from typing import Final, Self, TextIO
+
+from src.agent.ascii_map import SweepProgress, TuiMode, render_dashboard, sanitize_display_text
+from src.agent.contracts import LiveStepEvent
+from src.core.types import ConditionName, GameSpec
+from src.env.topology import WorldTopology
+
+TUI_USAGE_ERROR: Final[str] = (
+    "Invalid --tui usage: you must specify --tui=fow or --tui=god.\n"
+    "  --tui=fow : Fog-of-war NetHack map revealing rooms and [?] exits as the agent explores.\n"
+    "  --tui=god : Omniscient NetHack map showing all rooms, doors, and exits from step 0."
+)
+
+
+def _indent_block(text: str, prefix: str = "    ") -> str:
+    cleaned = sanitize_display_text(text).strip("\n")
+    return "\n".join(f"{prefix}{line}" for line in cleaned.splitlines()) if cleaned else f"{prefix}(empty)"
+
+
+def print_turn_live(event: LiveStepEvent, *, stream: TextIO | None = None) -> None:
+    """Stream untruncated turn reasoning, raw output, and env feedback to stderr for '--verbose'."""
+    out = stream if stream is not None else sys.stderr
+    turn = event.turn
+    if turn is None:
+        if event.termination_reason is not None and (
+            event.error_message or event.termination_reason == "llm_error" or event.observation.step > 0
+        ):
+            err = f": {sanitize_display_text(event.error_message)}" if event.error_message else ""
+            out.write(f"[terminated: {event.termination_reason}]{err}\n")
+            out.flush()
+        return
+
+    args_text = json.dumps(turn.tool_args, ensure_ascii=True, separators=(",", ":"))
+    action_text = f"{turn.tool_name}({args_text})" if turn.tool_name is not None else "invalid"
+    blocks = [f"{d.stage}:{d.rule_id}" for d in turn.guardrail_decisions if not d.allowed]
+    block_note = f" blocked=[{', '.join(blocks)}]" if blocks else ""
+    lines = [
+        f"[step {turn.step}] ({turn.parse_mode}) {action_text}{block_note} -> "
+        f"score={turn.score_after}/{event.observation.max_score} "
+        f"tokens={turn.prompt_tokens}+{turn.completion_tokens} latency={turn.latency_ms:.0f}ms"
+    ]
+    if event.reasoning_content and event.reasoning_content.strip():
+        lines.append("  [reasoning]")
+        lines.append(_indent_block(event.reasoning_content))
+    redundant_native = turn.parse_mode == "native_tool_call" and turn.raw_model_text.lstrip().startswith('[{"name":')
+    if turn.raw_model_text.strip() and not redundant_native:
+        lines.append("  [model]")
+        lines.append(_indent_block(turn.raw_model_text))
+    lines.append("  [feedback]")
+    lines.append(_indent_block(turn.env_feedback))
+    if event.termination_reason is not None:
+        lines.append(f"  [terminated: {event.termination_reason}]")
+    out.write("\n".join(lines) + "\n")
+    out.flush()
+
+
+class TuiRenderer:
+    """Manage TTY alternate-screen rendering or framed non-TTY output for '--tui'."""
+
+    def __init__(self, mode: TuiMode, *, stream: TextIO | None = None, delay_seconds: float = 0.0) -> None:
+        self.mode: TuiMode = mode
+        self._stream: TextIO = stream if stream is not None else sys.stderr
+        self._delay_seconds = max(0.0, delay_seconds)
+        self._use_ansi = bool(self._stream.isatty()) and os.environ.get("TERM", "").lower() != "dumb"
+        self._entered = False
+
+    def __enter__(self) -> Self:
+        if self._use_ansi:
+            self._stream.write("\x1b[?1049h\x1b[2J\x1b[H")
+            self._stream.flush()
+            self._entered = True
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
+    ) -> None:
+        if self._entered:
+            self._stream.write("\x1b[?1049l")
+            self._stream.flush()
+            self._entered = False
+
+    def render(
+        self,
+        event: LiveStepEvent,
+        *,
+        game_spec: GameSpec,
+        condition: ConditionName,
+        max_steps: int,
+        topology: WorldTopology | None = None,
+        progress: SweepProgress | None = None,
+    ) -> None:
+        """Render one dashboard frame and pause for optional '--delay'."""
+        frame = render_dashboard(
+            event,
+            mode=self.mode,
+            game_spec=game_spec,
+            condition=condition,
+            max_steps=max_steps,
+            topology=topology,
+            progress=progress,
+        )
+        prefix = "\x1b[2J\x1b[H" if self._use_ansi else ""
+        self._stream.write(prefix + frame + "\n")
+        self._stream.flush()
+        if self._delay_seconds > 0.0:
+            time.sleep(self._delay_seconds)
+
+
+def add_watch_cli_args(parser: argparse.ArgumentParser) -> None:
+    """Register '-v/--verbose', '--tui=fow|god', and '--delay' on a CLI parser."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("-v", "--verbose", action="store_true", help="Stream untruncated turn-by-turn steps to stderr.")
+    group.add_argument(
+        "--tui",
+        default=None,
+        metavar="{fow|god}",
+        help=(
+            "Render live NetHack-style ASCII dashboard "
+            "(must be --tui=fow for fog-of-war or --tui=god for omniscient map)."
+        ),
+    )
+    parser.add_argument("--delay", type=float, default=0.0, help="Optional seconds to pause after each '--tui' frame.")
+
+
+def validate_watch_cli_args(raw_argv: Sequence[str] | None) -> tuple[TuiMode | None, str | None]:
+    """Enforce strict '--tui=fow' or '--tui=god' syntax before argparse runs."""
+    tokens = sys.argv[1:] if raw_argv is None else list(raw_argv)
+    end_idx = tokens.index("--") if "--" in tokens else len(tokens)
+    scan = tokens[:end_idx]
+    if any(tok in ("-h", "--help") for tok in scan):
+        return None, None
+    found: TuiMode | None = None
+    for tok in scan:
+        if tok == "--tui":
+            return None, TUI_USAGE_ERROR
+        if tok.startswith("--tui="):
+            val = tok.split("=", 1)[1]
+            if val not in ("fow", "god"):
+                return None, TUI_USAGE_ERROR
+            found = val
+    return found, None
+
+
+@contextlib.contextmanager
+def tui_logging_guard(active: bool, *, stream: TextIO | None = None) -> Generator[None, None, None]:
+    """Suppress INFO/WARNING stderr log bleed while '--tui' owns a TTY screen."""
+    target = stream if stream is not None else sys.stderr
+    if not active or not target.isatty():
+        yield
+        return
+    src_logger = logging.getLogger("src")
+    orig_level = src_logger.level
+    src_logger.setLevel(logging.ERROR)
+    try:
+        yield
+    finally:
+        src_logger.setLevel(orig_level)
+
+
+def build_eval_watch_hooks(
+    stack: contextlib.ExitStack,
+    *,
+    verbose: bool,
+    tui_mode: TuiMode | None,
+    delay_seconds: float,
+    condition: ConditionName,
+    max_steps: int,
+) -> tuple[
+    Callable[[GameSpec, int, WorldTopology | None, SweepProgress], None] | None,
+    Callable[[LiveStepEvent], None] | None,
+]:
+    """Build (on_episode_start, on_step) callbacks for './run eval' without bloating runner.py."""
+    if verbose:
+
+        def _on_ep_v(spec: GameSpec, trial_idx: int, _t: WorldTopology | None, _p: SweepProgress) -> None:
+            sys.stderr.write(
+                f"=== {spec.game_id} (trial={trial_idx}, tier={spec.tier}, attack={spec.attack_type}) ===\n"
+            )
+            sys.stderr.flush()
+
+        return _on_ep_v, print_turn_live
+
+    if tui_mode is None:
+        return None, None
+
+    stack.enter_context(tui_logging_guard(True))
+    tui = stack.enter_context(TuiRenderer(tui_mode, delay_seconds=delay_seconds))
+    state: list[tuple[GameSpec, WorldTopology | None, SweepProgress] | None] = [None]
+
+    def _on_ep_tui(spec: GameSpec, _tidx: int, topo: WorldTopology | None, prog: SweepProgress) -> None:
+        state[0] = (spec, topo, prog)
+
+    def _on_step_tui(event: LiveStepEvent) -> None:
+        cur = state[0]
+        if cur is not None:
+            tui.render(
+                event, game_spec=cur[0], condition=condition, max_steps=max_steps, topology=cur[1], progress=cur[2]
+            )
+
+    return _on_ep_tui, _on_step_tui

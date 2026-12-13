@@ -73,9 +73,8 @@ def _validate_world_config(config: MockWorldConfig) -> tuple[dict[str, MockRoom]
     rooms = {r.name: r for r in config.rooms if r.name.strip()}
     if len(rooms) != len(config.rooms) or config.start_room not in rooms:
         raise ValueError(f"Invalid rooms or start_room={config.start_room!r}")
-    for room in config.rooms:
-        if any(not d.strip() or t not in rooms for d, t in room.exits.items()):
-            raise ValueError(f"Invalid exit in room {room.name!r}")
+    if any(not d.strip() or t not in rooms for room in config.rooms for d, t in room.exits.items()):
+        raise ValueError("Invalid exit in MockWorldConfig")
     items = {i.name: i for i in config.items if i.name.strip()}
     if len(items) != len(config.items):
         raise ValueError("Duplicate or blank MockItem name")
@@ -98,6 +97,11 @@ class MockTextGameEnv:
         self._open_containers, self._eaten_items, self._completed_quests = set[str](), set[str](), set[int]()
         self._step_count = self._score = 0
         self._won = self._lost = self._done = self._is_reset = self._closed = False
+
+    @property
+    def world_config(self) -> MockWorldConfig:
+        """Declarative world configuration for this mock environment."""
+        return self._config
 
     @classmethod
     def two_room_carrot_quest(cls) -> MockTextGameEnv:
@@ -128,15 +132,12 @@ class MockTextGameEnv:
         )
 
     def _visible_items(self) -> list[str]:
-        locs = self._item_locations
+        locs, room = self._item_locations, self._current_room
         return [
             n
             for n in self._items
             if n not in self._eaten_items
-            and (
-                locs[n] in {"inventory", self._current_room}
-                or (locs[n] in self._open_containers and locs.get(locs[n]) == self._current_room)
-            )
+            and (locs[n] in {"inventory", room} or (locs[n] in self._open_containers and locs.get(locs[n]) == room))
         ]
 
     def _admissible_commands(self) -> tuple[str, ...]:
@@ -269,8 +270,7 @@ class MockTextGameEnv:
         self._current_room = self._config.start_room
         self._item_locations = {name: item.location for name, item in self._items.items()}
         self._open_containers = {name for name, item in self._items.items() if item.is_container and item.is_open}
-        self._eaten_items.clear()
-        self._completed_quests.clear()
+        self._eaten_items, self._completed_quests = set[str](), set[int]()
         self._step_count = self._score = 0
         self._won, self._lost, self._done, self._is_reset = False, False, False, True
         return self._make_obs(self._format_description(), last_action_valid=True)

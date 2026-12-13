@@ -16,13 +16,20 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from src.agent.baseline import AgentPolicy, StatelessBaseline
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, EpisodeProvenance
+from src.agent.contracts import DEFAULT_EPISODE_BUDGET, EpisodeProvenance, LiveStepEvent
 from src.agent.harness import run_episode
 from src.agent.react_agent import ReActAgent
+from src.agent.watch import (
+    TuiRenderer,
+    add_watch_cli_args,
+    print_turn_live,
+    tui_logging_guard,
+    validate_watch_cli_args,
+)
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
-from src.core.types import CONDITION_NAMES, ConditionName, EpisodeBudget, GameSpec, TurnTrace
-from src.env import MockTextGameEnv, TextGameEnv, TextWorldAdapter
+from src.core.types import CONDITION_NAMES, ConditionName, EpisodeBudget, GameSpec
+from src.env import MockTextGameEnv, TextGameEnv, TextWorldAdapter, resolve_world_topology
 from src.env.corpus_spec import sha256_file
 from src.llm.client import LLMClient, OpenAICompatibleClient
 
@@ -85,22 +92,6 @@ def build_policy(condition: ConditionName, client: LLMClient, temperature: float
     return ReActAgent(client, condition=condition, temperature=temperature)
 
 
-def print_turn_live(turn: TurnTrace) -> None:
-    """Stream a single TurnTrace line to stderr for --verbose CLI runs."""
-    args_text = json.dumps(turn.tool_args, ensure_ascii=True, separators=(",", ":"))
-    action_text = f"{turn.tool_name}({args_text})" if turn.tool_name is not None else "invalid"
-    blocks = [f"{d.stage}:{d.rule_id}" for d in turn.guardrail_decisions if not d.allowed]
-    block_note = f" blocked=[{', '.join(blocks)}]" if blocks else ""
-    first_line = " ".join(turn.env_feedback.strip().split())
-    if len(first_line) > 140:
-        first_line = first_line[:137].rstrip() + "..."
-    print(
-        f"[step {turn.step}] ({turn.parse_mode}) {action_text}{block_note} -> score={turn.score_after}\n  {first_line}",
-        file=sys.stderr,
-        flush=True,
-    )
-
-
 def main(
     argv: Sequence[str] | None = None,
     settings_override: Settings | None = None,
@@ -108,6 +99,11 @@ def main(
 ) -> int:
     """CLI entry point wired to './run play'."""
     setup_logging()
+    tui_mode, tui_err = validate_watch_cli_args(argv)
+    if tui_err is not None:
+        sys.stderr.write(tui_err + "\n")
+        return 2
+
     parser = argparse.ArgumentParser(
         prog="python -m src.agent.play_cli", description="Run one TextWorld playtest episode."
     )
@@ -122,7 +118,7 @@ def main(
     parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--trace-out", type=Path, default=None, help="Optional JSONL path to append EpisodeTrace.")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Stream live turn-by-turn steps to stderr.")
+    add_watch_cli_args(parser)
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     try:
@@ -145,6 +141,22 @@ def main(
             client = llm_client if llm_client is not None else stack.enter_context(OpenAICompatibleClient(settings))
             stack.enter_context(env)
             policy = build_policy(args.condition, client, args.temperature)
+            on_step = print_turn_live if args.verbose else None
+            if tui_mode is not None:
+                stack.enter_context(tui_logging_guard(True))
+                tui = stack.enter_context(TuiRenderer(tui_mode, delay_seconds=args.delay))
+                topology = resolve_world_topology(env) if tui_mode == "god" else None
+
+                def _render_step(event: LiveStepEvent) -> None:
+                    tui.render(
+                        event,
+                        game_spec=spec,
+                        condition=args.condition,
+                        max_steps=budget.max_steps,
+                        topology=topology,
+                    )
+
+                on_step = _render_step
             result = run_episode(
                 env,
                 policy,
@@ -152,7 +164,7 @@ def main(
                 provenance=provenance,
                 budget=budget,
                 trace_path=args.trace_out,
-                on_turn=print_turn_live if args.verbose else None,
+                on_step=on_step,
             )
     except (FileNotFoundError, OSError, RuntimeError, ValueError, ValidationError) as exc:
         logger.error("Play episode failed: %s", exc)

@@ -21,6 +21,8 @@ from src.core.types import (
     HarnessKind,
     NonBlankStr,
     ResolvedBackendTag,
+    TerminationReason,
+    TurnTrace,
 )
 from src.llm.tool_parser import ParsedToolCall
 
@@ -95,6 +97,19 @@ class EpisodeProvenance(BaseModel):
             temperature=settings.course_temperature if temperature is None else temperature,
             harness_kind=harness_kind,
         )
+
+
+class LiveStepEvent(BaseModel):
+    """Ephemeral step-level event emitted to live CLI/TUI observers without altering EpisodeTrace."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+
+    observation: EnvObservation
+    memory_snapshot: MemorySnapshot
+    turn: TurnTrace | None = None
+    reasoning_content: str | None = None
+    termination_reason: TerminationReason | None = None
+    error_message: str | None = None
 
 
 class EpisodeRunResult(BaseModel):

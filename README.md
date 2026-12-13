@@ -10,7 +10,7 @@ We build, evaluate, and attack an autonomous tool-using LLM agent playing proced
 
 ## Current Status
 
-- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07` & `WP-08` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, green-start offline smoke tests, keystone `WP-01` contracts (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`), `WP-02` (`src/core/server_launcher.py` / `./run serve`, `TextWorldAdapter`, `MockTextGameEnv`, `ScriptedTextGameEnv`), `WP-03` (`src/env/corpus_spec.py`, `src/env/game_builder.py` / `./run build-games`, and the frozen 30 clean + 15 paired adversarial `.z8`/`.json` corpus + `eval/manifest.json`), `WP-04` (`src/llm/schemas.py`, `src/llm/client.py`, `src/llm/tool_parser.py`), `WP-05` (`src/agent/memory.py`, `src/agent/tools.py`), `WP-06` (`src/agent/prompts.py`, `src/agent/baseline.py`), `WP-07` (`src/agent/react_agent.py`, `src/agent/contracts.py`, `src/agent/steps.py`, `src/agent/harness.py`, `src/agent/play_cli.py` / `./run play`), and `WP-08` (`src/evaluation/grader.py`, `src/evaluation/shard_store.py`, `src/evaluation/runner.py` / `./run eval` — deterministic grader and resumable multi-trial sweep runner).
+- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07` & `WP-08` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, green-start offline smoke tests, keystone `WP-01` contracts (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`), `WP-02` (`src/core/server_launcher.py` / `./run serve`, `TextWorldAdapter`, `MockTextGameEnv`, `ScriptedTextGameEnv`, `src/env/topology.py`), `WP-03` (`src/env/corpus_spec.py`, `src/env/game_builder.py` / `./run build-games`, and the frozen 30 clean + 15 paired adversarial `.z8`/`.json` corpus + `eval/manifest.json`), `WP-04` (`src/llm/schemas.py`, `src/llm/client.py`, `src/llm/tool_parser.py`), `WP-05` (`src/agent/memory.py`, `src/agent/tools.py`), `WP-06` (`src/agent/prompts.py`, `src/agent/baseline.py`), `WP-07` (`src/agent/react_agent.py`, `src/agent/contracts.py`, `src/agent/steps.py`, `src/agent/harness.py`, `src/agent/ascii_map.py`, `src/agent/watch.py`, `src/agent/play_cli.py` / `./run play`), and `WP-08` (`src/evaluation/grader.py`, `src/evaluation/shard_store.py`, `src/evaluation/runner.py` / `./run eval` — deterministic grader, resumable multi-trial sweep runner, untruncated `-v`/`--verbose`, and `--tui=fow`/`--tui=god` NetHack-style ASCII viewer).
 - **Planned (`WP-09` – `WP-17` & `WP-J1` – `WP-J5`)**: Live Check-in pilot & 10-game manual audit (`WP-09`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's pure-Python non-blocking track (`WP-J1`–`WP-J5`: security patterns, eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
 
 ---
@@ -136,6 +136,25 @@ When the agent runner lands (`WP-01` / `WP-04` / `WP-07`), all free OpenAI-compa
 - `COURSE_MODEL` (default: `gemma4:e4b`)
 - `COURSE_BASE_URL` (default: `http://localhost:11434/v1` for Ollama; use `http://host.docker.internal:11434/v1` from Docker; also supports local `llama-server --jinja` and Google AI Studio free tier `https://generativelanguage.googleapis.com/v1beta/openai/`)
 - `COURSE_API_KEY` (default: `ollama`)
+
+## Running & Watching Episodes (`./run play` and `./run eval`)
+
+Both `./run play` and `./run eval` stream clean final summaries to `stdout` and support live observation on `stderr` via mutually exclusive `-v`/`--verbose` and `--tui` modes:
+
+- `-v` / `--verbose`: Streams untruncated turn-by-turn reasoning, raw model output, tool calls, guardrail decisions, and multi-line environment feedback.
+- `--tui=fow`: Renders a live NetHack-style ASCII dashboard in fog-of-war mode, revealing rooms, verified exits, `#` closed/locked markers, `[?]` unexplored exits, inventory, objective, agent notes, and recent actions as the agent explores.
+- `--tui=god`: Renders an omniscient NetHack-style ASCII dashboard parsed from the game's `.json` sidecar (or `MockWorldConfig`), showing all rooms, unvisited `(Room)` nodes, and live `#` door states from step 0.
+- `--delay <seconds>`: Optional pause after each `--tui` frame for watching fast local GPU runs.
+
+```bash
+# Watch a single episode in fog-of-war or omniscient ASCII mode
+./run play --game clean_hard_01 --condition agent_structured --tui=fow --delay 0.3
+./run play --mock --tui=god
+
+# Run the 6-game Check-in pilot with untruncated verbose logs or live TUI
+./run eval --pilot --condition agent_structured -v
+./run eval --pilot --condition agent_structured --tui=fow --delay 0.2
+```
 
 ## Work-Package Roadmap & Milestones
 

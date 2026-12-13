@@ -209,6 +209,11 @@ class TextWorldAdapter:
         self._done = False
         self._closed = False
 
+    @property
+    def game_path(self) -> Path:
+        """Path to the loaded compiled .z8 game file."""
+        return self._game_path
+
     def reset(self) -> EnvObservation:
         """Reset the TextWorld interpreter to step 0 and return initial observation."""
         if self._closed:

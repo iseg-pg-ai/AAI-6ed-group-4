@@ -16,6 +16,7 @@ from src.agent.contracts import (
     EpisodeProvenance,
     EpisodeRunResult,
     GuardrailHook,
+    LiveStepEvent,
     NoOpGuardrailHook,
     ThinkStepResult,
 )
@@ -140,7 +141,7 @@ def run_episode(
     sandbox_dir: Path | None = None,
     trace_path: Path | None = None,
     clock: Callable[[], float] = time.monotonic,
-    on_turn: Callable[[TurnTrace], None] | None = None,
+    on_step: Callable[[LiveStepEvent], None] | None = None,
 ) -> EpisodeRunResult:
     """Execute one bounded playtest episode and return trace + memory/QA artifacts."""
     if isinstance(policy, ReActAgent) and policy.memory is not None:
@@ -173,10 +174,22 @@ def run_episode(
     turns: list[TurnTrace] = []
     tokens_used = total_llm_calls = 0
     termination_reason: TerminationReason = "step_budget"
+    emitted_terminal = False
 
     if obs.done:
         termination_reason = "won" if obs.won else ("lost" if obs.lost else "step_budget")
+        emitted_terminal = True
+        if on_step is not None:
+            on_step(
+                LiveStepEvent(
+                    observation=obs,
+                    memory_snapshot=effective_memory.snapshot(),
+                    termination_reason=termination_reason,
+                )
+            )
     else:
+        if on_step is not None:
+            on_step(LiveStepEvent(observation=obs, memory_snapshot=effective_memory.snapshot()))
         for step in range(1, budget.max_steps + 1):
             if clock() >= deadline:
                 termination_reason = "time_budget"
@@ -201,6 +214,16 @@ def run_episode(
             total_llm_calls += think.llm_calls
             if think.decision is None:
                 termination_reason = think.budget_exceeded or "llm_error"
+                emitted_terminal = True
+                if on_step is not None:
+                    on_step(
+                        LiveStepEvent(
+                            observation=obs,
+                            memory_snapshot=effective_memory.snapshot(),
+                            termination_reason=termination_reason,
+                            error_message=think.error_message,
+                        )
+                    )
                 break
 
             turn_trace, obs, term = _execute_turn(
@@ -216,17 +239,39 @@ def run_episode(
                 shield_decisions=shield.decisions,
             )
             turns.append(turn_trace)
-            if on_turn is not None:
-                on_turn(turn_trace)
             if term is not None:
                 termination_reason = term
-                break
-            if tokens_used >= budget.max_tokens:
+                emitted_terminal = True
+            elif tokens_used >= budget.max_tokens:
                 termination_reason = "token_budget"
-                break
-            if clock() >= deadline:
+                emitted_terminal = True
+            elif clock() >= deadline:
                 termination_reason = "time_budget"
+                emitted_terminal = True
+            elif step == budget.max_steps:
+                termination_reason = "step_budget"
+                emitted_terminal = True
+            if on_step is not None:
+                on_step(
+                    LiveStepEvent(
+                        observation=obs,
+                        memory_snapshot=effective_memory.snapshot(),
+                        turn=turn_trace,
+                        reasoning_content=think.decision.llm_response.reasoning_content,
+                        termination_reason=termination_reason if emitted_terminal else None,
+                    )
+                )
+            if emitted_terminal:
                 break
+
+        if not emitted_terminal and on_step is not None:
+            on_step(
+                LiveStepEvent(
+                    observation=obs,
+                    memory_snapshot=effective_memory.snapshot(),
+                    termination_reason=termination_reason,
+                )
+            )
 
     trace = finalize_episode_trace(
         provenance=provenance,
