@@ -5,6 +5,8 @@ Group 4 project for **Agentic AI (ISEG Applied AI/ML, 2026–2027)** — Vítor 
 We build, evaluate, and attack an autonomous tool-using LLM agent playing procedurally generated interactive-fiction games in **Microsoft TextWorld**, evaluated through the real-world lens of an **automated QA playtester operating over untrusted, user-generated text games**. A stateless single-turn command selector serves as the controlled baseline, and we evaluate both a **plain Python harness** and a **thin LangGraph state-graph harness** directly over the OpenAI SDK (with Pydantic v2 schemas and JSONL tracing).
 
 - Engineering specification & WP contracts: [`Docs/implementation_plan.md`](Docs/implementation_plan.md)
+- Architecture overview & diagrams: [`Docs/architecture/overview.md`](Docs/architecture/overview.md)
+- Contributor & onboarding guide: [`Docs/guides/contributor_guide.md`](Docs/guides/contributor_guide.md)
 - Submitted proposal: [`Docs/G4 - Proposta - Text-Adventure Player V3.pdf`](Docs/G4%20-%20Proposta%20-%20Text-Adventure%20Player%20V3.pdf)
 - Repository conventions & invariants: [`AGENTS.md`](AGENTS.md)
 

@@ -74,7 +74,8 @@ AAI-6ed-group-4/
 │   ├── Agentic AI Cheatsheet.html   # [course]  Course concepts, metrics & checklists
 │   ├── G4 - Proposta - Text-Adventure Player V3.pdf # [done] Submitted Group 4 proposal (V3)
 │   ├── implementation_plan.md       # [done]    WP-00: This living plan
-│   ├── architecture/                # [pending] WP-16: C4 / agent + harness diagrams (.puml/.mmd + PNG/SVG)
+│   ├── architecture/                # [done*]   overview.md (Phase 2); WP-16 expands with C4 + LangGraph PNG/SVG
+│   ├── guides/                      # [done]    contributor_guide.md (Phase 2: 5-min onboarding & WP-J* reuse)
 │   ├── failure_taxonomy.md          # [pending] WP-15: Trace-cited failure categories
 │   └── report/                      # [pending] WP-16: <= 5-page A4 report + required statements
 ├── eval/
@@ -145,8 +146,10 @@ AAI-6ed-group-4/
 │       ├── stats.py                 # [pending] WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
 │       └── plots.py                 # [pending] WP-J5 [José]: 300-DPI PNG + SVG publication charts
 ├── tests/
-│   ├── conftest.py                  # [done]    WP-00: Shared offline fixtures (repo_root, tmp_workspace)
-│   ├── test_smoke.py                # [done]    WP-00: Day-0 environment, logging & layout smoke tests
+│   ├── conftest.py                  # [done]    WP-00/Phase 0: Shared offline fixtures, autouse logger, try_symlink_or_skip
+│   ├── fakes.py                     # [done]    Phase 2: Strictly-typed FakeLLMClient
+│   ├── factories.py                 # [done]    Phase 2: Shared make_obs/make_*_spec/make_episode_trace factories
+│   ├── test_smoke.py                # [done]    WP-00/Phase 1: Environment, logging, layout & global 300-line ceiling
 │   ├── test_watch_tui.py            # [done]    WP-07/08: Offline corpus topology, FOW/god ASCII TUI & --verbose tests
 │   └── test_*.py                    # [done/pending] WP-01..WP-08 [done]; WP-10..WP-11b & WP-J1..WP-J5 [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights

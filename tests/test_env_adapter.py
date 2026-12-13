@@ -388,3 +388,62 @@ def test_live_textworld_adapter_matches_mock_carrot_quest_parity(tmp_path: Path)
         assert live_lost.lost is True and mock_lost.lost is True
         assert live_lost.won is False and mock_lost.won is False
         assert live_lost.done is True and mock_lost.done is True
+
+
+def test_text_game_env_protocol_runtime_conformance() -> None:
+    """TextGameEnv accepts valid context-manager implementations and rejects incomplete ones."""
+    from types import TracebackType
+    from typing import Self
+
+    class _ValidEnv:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def reset(self) -> EnvObservation:
+            return EnvObservation(
+                step=0,
+                location="Room",
+                description="Desc",
+                feedback="Start",
+                inventory="empty",
+                objective="Win",
+                score=0,
+                max_score=1,
+            )
+
+        def step(self, command: str) -> EnvObservation:
+            return EnvObservation(
+                step=1,
+                location="Room",
+                description="Desc",
+                feedback=command,
+                inventory="empty",
+                objective="Win",
+                score=1,
+                max_score=1,
+                won=True,
+                done=True,
+            )
+
+        def close(self) -> None:
+            self.closed = True
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(
+            self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
+        ) -> None:
+            self.close()
+
+    class _IncompleteEnv:
+        def reset(self) -> EnvObservation:
+            raise NotImplementedError
+
+    env = _ValidEnv()
+    assert isinstance(env, TextGameEnv)
+    assert not isinstance(_IncompleteEnv(), TextGameEnv)
+    with env as active:
+        assert active.reset().step == 0
+        assert active.step("win").won is True
+    assert env.closed is True
