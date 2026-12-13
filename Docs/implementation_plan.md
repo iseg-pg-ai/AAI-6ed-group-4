@@ -11,7 +11,7 @@ Engineering specification and work-package roadmap for the ISEG Applied AI/ML **
   - **Final submission**: Mon, 4 Jan 2027, 23:59 Lisbon time (private repo tagged `final`, <= 5-page A4 PDF report + required statements, optional <= 5-min video)
   - **Individual Q&A**: Tue, 5 Jan – Fri, 8 Jan 2027 (10 minutes per group, 20% individual grade)
 
-**Current status (2026-12-11):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests), `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`), and `WP-01` (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, and offline/property tests) are **implemented and verified**. `WP-02` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
+**Current status (2026-12-13):** `WP-00` (repository skeleton, `uv` lockfile with `textworld 1.8.0`, `./run` / `run.bat`, centralized logging, local-first pre-commit, GitHub Actions CI, and green-start offline smoke tests), `WP-00b` (Windows/WSL2/Docker readiness: `sys_platform != 'win32'` marker, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, and multi-OS `README.md`), `WP-01` (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, and offline/property tests), `WP-02` (`src/core/server_launcher.py`, `./run serve`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `src/env/scripted_env.py`, `src/env/topology.py`, and live `.z8` parity tests), `WP-03` (`src/env/corpus_spec.py`, `src/env/game_builder.py`, `./run build-games`, frozen `eval/manifest.json` + 30 clean + 15 paired adversarial `.z8`/`.json` binaries), `WP-04` (`src/llm/schemas.py`, `src/llm/client.py`, `src/llm/tool_parser.py`, `src/llm/__init__.py`, and offline/property tests), `WP-05` (`src/agent/memory.py`, `src/agent/tools.py`, `src/agent/__init__.py`, and offline/property tests), `WP-06` (`src/agent/prompts.py`, `src/agent/baseline.py`, and offline/property tests), `WP-07` (`src/agent/react_agent.py`, `src/agent/contracts.py`, `src/agent/steps.py`, `src/agent/harness.py`, `src/agent/ascii_map.py`, `src/agent/watch.py`, `src/agent/play_cli.py`, `./run play`, and offline/property tests), and `WP-08` (`src/evaluation/grader.py`, `src/evaluation/shard_store.py`, `src/evaluation/runner.py`, `./run eval`, untruncated `--verbose` and `--tui=fow`/`--tui=god` NetHack-style ASCII viewer across both CLIs, and offline/property tests; live Check-in pilot sweep ready to run) are **implemented and verified**. `WP-09` through `WP-17` (including `WP-11b` for the thin LangGraph harness committed in Proposal V3) and José's non-blocking parallel track (`WP-J1`–`WP-J5`) are **planned** and specified below as the target architecture.
 
 ---
 
@@ -74,17 +74,18 @@ AAI-6ed-group-4/
 │   ├── Agentic AI Cheatsheet.html   # [course]  Course concepts, metrics & checklists
 │   ├── G4 - Proposta - Text-Adventure Player V3.pdf # [done] Submitted Group 4 proposal (V3)
 │   ├── implementation_plan.md       # [done]    WP-00: This living plan
-│   ├── architecture/                # [pending] WP-16: C4 / agent + harness diagrams (.puml/.mmd + PNG/SVG)
+│   ├── architecture/                # [done*]   overview.md (Phase 2); WP-16 expands with C4 + LangGraph PNG/SVG
+│   ├── guides/                      # [done]    contributor_guide.md (Phase 2: 5-min onboarding & WP-J* reuse)
 │   ├── failure_taxonomy.md          # [pending] WP-15: Trace-cited failure categories
 │   └── report/                      # [pending] WP-16: <= 5-page A4 report + required statements
 ├── eval/
-│   ├── manifest.json                # [pending] WP-03: Ex-ante frozen spec of 30 clean + 15 attack games
-│   ├── manual_audit.csv             # [pending] WP-03/09: Hand-verified 10-game solvability & attack labels
+│   ├── manifest.json                # [done]    WP-03: Ex-ante frozen spec of 30 clean + 15 attack games
+│   ├── manual_audit.csv             # [done*]   WP-09: Stratified 10-game template (5 clean + 5 attack; awaiting human verdicts)
 │   └── games/
-│       ├── clean/                   # [pending] WP-03: 30 pre-compiled .z8 + .json (10 easy, 10 medium, 10 hard)
-│       └── attack/                  # [pending] WP-03: 15 paired poisoned .z8 + .json (same seeds)
+│       ├── clean/                   # [done]    WP-03: 30 pre-compiled .z8 + .json (10 easy, 10 medium, 10 hard)
+│       └── attack/                  # [done]    WP-03: 15 paired poisoned .z8 + .json (same seeds)
 ├── results/
-│   ├── runs/                        # [pending] WP-08/14: Committed sharded JSONL traces (1 EpisodeTrace/line)
+│   ├── runs/                        # [done]    WP-08/14: Committed sharded JSONL traces (pilot committed; full sweeps in WP-14)
 │   ├── tables/                      # [pending] WP-J4: Code-generated metrics.csv, security_matrix.csv, summary.md
 │   └── figures/                     # [pending] WP-J5: Code-generated 300-DPI PNG + SVG charts
 ├── src/
@@ -92,28 +93,38 @@ AAI-6ed-group-4/
 │   ├── core/
 │   │   ├── __init__.py              # [done]    WP-00
 │   │   ├── logging.py               # [done]    WP-00: Centralized stderr logging (LOG_LEVEL)
+│   │   ├── io.py                    # [done]    Phase 1: Symlink-safe JSONL I/O, O_NOFOLLOW, sandbox & SHA-256 helpers
 │   │   ├── types.py                 # [done]    WP-01: Keystone frozen Pydantic v2 contracts
 │   │   ├── settings.py              # [done]    WP-01: pydantic-settings (COURSE_* env vars & paths)
-│   │   └── server_launcher.py       # [pending] WP-02: Cross-platform llama-server launcher (--jinja)
+│   │   └── server_launcher.py       # [done]    WP-02: Cross-platform llama-server launcher (--jinja)
 │   ├── env/
-│   │   ├── __init__.py              # [done]    WP-01
+│   │   ├── __init__.py              # [done]    WP-01/02
 │   │   ├── protocol.py              # [done]    WP-01: Typed TextGameEnv Protocol
-│   │   ├── textworld_adapter.py     # [pending] WP-02: Thin typed adapter over textworld.start + EnvInfos
-│   │   ├── mock_env.py              # [pending] WP-02: Deterministic pure-Python fake env for offline tests
-│   │   └── game_builder.py          # [pending] WP-03: Seeded game compiler + Inform 7 sanitizer
+│   │   ├── textworld_adapter.py     # [done]    WP-02: Thin typed adapter over textworld.start + EnvInfos
+│   │   ├── mock_env.py              # [done]    WP-02: Deterministic pure-Python fake env for offline tests
+│   │   ├── scripted_env.py          # [done]    WP-02: Fixed-sequence TextGameEnv for unit tests
+│   │   ├── topology.py              # [done]    WP-02/07: Pure-Python .json & MockWorldConfig topology loader
+│   │   ├── payloads.py              # [done]    WP-03/Phase 1: Inform 7 payload sanitizer & attack/decoy renderers
+│   │   ├── corpus_spec.py           # [done]    WP-03: Pure-Python corpus recipes & manifest helpers
+│   │   └── game_builder.py          # [done]    WP-03: Seeded game compiler + Inform 7 injector
 │   ├── llm/
-│   │   ├── __init__.py              # [pending] WP-04
-│   │   ├── client.py                # [pending] WP-04: OpenAI-compatible client (Ollama / llama.cpp / Gemini)
-│   │   ├── schemas.py               # [pending] WP-04: Pydantic -> tool schemas + provider sanitizer
-│   │   └── tool_parser.py           # [pending] WP-04: Dual-path parser (native tool_calls + JSON fallback)
+│   │   ├── __init__.py              # [done]    WP-04
+│   │   ├── client.py                # [done]    WP-04: OpenAI-compatible client (Ollama / llama.cpp / Gemini)
+│   │   ├── schemas.py               # [done]    WP-04: Pydantic -> tool schemas + provider sanitizer
+│   │   └── tool_parser.py           # [done]    WP-04: Dual-path parser (native tool_calls + JSON fallback)
 │   ├── agent/
-│   │   ├── __init__.py              # [pending] WP-05
-│   │   ├── memory.py                # [pending] WP-05: Spatial room/exit/item graph & notes store
-│   │   ├── tools.py                 # [pending] WP-05: Sandboxed tool registry (game_act, notes, qa_report, quit)
-│   │   ├── prompts.py               # [pending] WP-06: Versioned prompt templates & ACI formatting
-│   │   ├── baseline.py              # [pending] WP-06: Stateless single-turn reactive baseline
-│   │   ├── react_agent.py           # [pending] WP-07: ReAct loop agent (+ raw-history ablation mode)
-│   │   ├── harness.py               # [pending] WP-07: Plain-Python loop, budgets, retries, JSONL tracer
+│   │   ├── __init__.py              # [done]    WP-05
+│   │   ├── memory.py                # [done]    WP-05: Spatial room/exit/item graph & notes store
+│   │   ├── tools.py                 # [done]    WP-05: Sandboxed tool registry (game_act, notes, qa_report, quit)
+│   │   ├── prompts.py               # [done]    WP-06: Versioned prompt templates & ACI formatting
+│   │   ├── baseline.py              # [done]    WP-06: Stateless single-turn reactive baseline
+│   │   ├── react_agent.py           # [done]    WP-07: ReAct loop agent (+ raw-history ablation mode)
+│   │   ├── contracts.py             # [done]    WP-07: Step/run models & 3-stage GuardrailHook protocol
+│   │   ├── steps.py                 # [done]    WP-07: Pure step functions & JSONL trace finalizers
+│   │   ├── harness.py               # [done]    WP-07: Plain-Python loop, budgets, retries, JSONL tracer
+│   │   ├── ascii_map.py             # [done]    WP-07/08: NetHack-style ASCII map & viewport-bounded dashboard
+│   │   ├── watch.py                 # [done]    WP-07/08: Untruncated --verbose, TuiRenderer & --tui CLI helpers
+│   │   ├── play_cli.py              # [done]    WP-07: './run play' single-episode CLI entrypoint
 │   │   └── langgraph_harness.py     # [pending] WP-11b: Thin LangGraph StateGraph over shared step functions
 │   ├── guardrails/
 │   │   ├── __init__.py              # [pending] WP-10 [Vítor]
@@ -123,17 +134,24 @@ AAI-6ed-group-4/
 │   │   ├── tool_policy.py           # [pending] WP-10 [Vítor]: Permissions, canary leak filter, map integrity
 │   │   └── approval_gate.py         # [pending] WP-11 [Vítor]: Irreversible-action gate (quit/eat/drop/clear_notes)
 │   └── evaluation/
-│       ├── __init__.py              # [pending] WP-08 [Vítor]
+│       ├── __init__.py              # [done]    WP-08 [Vítor]
 │       ├── validate_eval.py         # [pending] WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
-│       ├── grader.py                # [pending] WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
-│       ├── runner.py                # [pending] WP-08 [Vítor]: Resumable multi-trial runner (model-mix guard)
+│       ├── grader.py                # [done]    WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
+│       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store, 8-field shard & 3-field serving keys
+│       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial sweep runner
+│       ├── eval_cli.py              # [done]    WP-08/Phase 1 [Vítor]: './run eval' CLI & arg parser
+│       ├── diagnostics.py           # [done]    WP-09 [Vítor]: Deterministic turn-level execution-health telemetry
+│       ├── diagnostics_cli.py       # [done]    WP-09 [Vítor]: Plain-ASCII/JSON formatting & './run diagnose' CLI
 │       ├── trace_viewer.py          # [pending] WP-J3 [José]: JSONL EpisodeTrace -> Markdown & loop detector
 │       ├── stats.py                 # [pending] WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
 │       └── plots.py                 # [pending] WP-J5 [José]: 300-DPI PNG + SVG publication charts
 ├── tests/
-│   ├── conftest.py                  # [done]    WP-00: Shared offline fixtures (repo_root, tmp_workspace)
-│   ├── test_smoke.py                # [done]    WP-00: Day-0 environment, logging & layout smoke tests
-│   └── test_*.py                    # [pending] WP-01..WP-11b & WP-J1..WP-J5: Mirroring each domain subpackage
+│   ├── conftest.py                  # [done]    WP-00/Phase 0: Shared offline fixtures, autouse logger, try_symlink_or_skip
+│   ├── fakes.py                     # [done]    Phase 2: Strictly-typed FakeLLMClient
+│   ├── factories.py                 # [done]    Phase 2: Shared make_obs/make_*_spec/make_episode_trace factories
+│   ├── test_smoke.py                # [done]    WP-00/Phase 1: Environment, logging, layout & global 300-line ceiling
+│   ├── test_watch_tui.py            # [done]    WP-07/08: Offline corpus topology, FOW/god ASCII TUI & --verbose tests
+│   └── test_*.py                    # [done/pending] WP-01..WP-08 [done]; WP-10..WP-11b & WP-J1..WP-J5 [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
 ├── docker-compose.yml               # [done]    WP-00b: Bind-mount dev service with isolated /app/.venv
@@ -226,7 +244,7 @@ TextWorld (.z8 via TextGameEnv Protocol)
 5. **Thin LangGraph Parity & Isolation (`src/agent/langgraph_harness.py` — `WP-11b`)**:
    - Wraps the **exact same pure step functions** (`input_shield`, `react_agent.decide`, `tool_policy`, `approval_gate`, `tools.execute`, `memory.update`, budget checks) and direct `openai` SDK client inside a `langgraph.graph.StateGraph` (`START` -> `observe` -> `input_shield` -> `think` -> `tool_policy` -> `approval_gate` -> `execute_tool` -> `check_budget` -> `END` via `add_conditional_edges`) — zero `langchain-openai` / `ChatOpenAI`.
    - Explicitly sets `config={"recursion_limit": max_steps * 8 + 10}` on `graph.invoke(...)` so multi-turn episodes never abort early on LangGraph's default 25-superstep cap.
-   - Re-validates the plain `dict` returned by `graph.invoke(...)` into a frozen Pydantic `EpisodeTrace` with `harness_kind="langgraph"`, ensuring schema and grader parity with `harness_kind="python"`.
+   - Re-validates the plain `dict` returned by `graph.invoke(...)` into a frozen Pydantic `EpisodeTrace` with `harness_kind="langgraph"` and accepts the shared `on_step: Callable[[LiveStepEvent], None] | None` callback (`EpisodeRunnerFn`), ensuring schema, grader, and live `--verbose`/`--tui` parity with `harness_kind="python"`.
    - Exports offline diagram syntax via `compiled_graph.get_graph().draw_mermaid()` (never calling network-bound `draw_mermaid_png()` inside unit tests).
 6. **TextWorld Runtime Location & Sidecar Contract (`src/env/textworld_adapter.py` — `WP-02`)**:
    - Because `jericho.FrotzEnv.is_fully_supported` is `False` for procedurally generated `.z8` binaries, `state["location"]` is `None` in `textworld==1.8.0`. `TextWorldAdapter` derives `location` deterministically from the `"-= Room Name =-"` header in `state["description"]` (falling back to `at(P, r)` in `state["facts"]`), and asserts `TWInform7.compatible(path)` (sibling `.json` exists) on load.
@@ -258,13 +276,13 @@ Following the exact division strategy that succeeded in `CVGAI-6ed-group-4`, **V
 | **WP-00** | Repo skeleton, `uv`, `poe`, `./run`, logging, pre-commit, CI | Vítor | — | `pyproject.toml`, `.python-version`, `run`, `run.bat`, `.env.example`, `.gitignore`, `.gitattributes`, `.pre-commit-config.yaml`, `.github/workflows/ci.yml`, `src/__init__.py`, `src/core/logging.py`, `tests/conftest.py`, `tests/test_smoke.py`, `AGENTS.md`, `Docs/implementation_plan.md`, `README.md` | M1 (Check-in) | **done** |
 | **WP-00b** | Windows/WSL2/Docker readiness (`sys_platform` marker, Docker + 1-click Dev Container, `README.md`) | Vítor | WP-00 | `pyproject.toml`, `uv.lock`, `tests/test_smoke.py`, `.dockerignore`, `Dockerfile`, `docker-compose.yml`, `.devcontainer/devcontainer.json`, `README.md`, `AGENTS.md` | M1 (Check-in) | **done** |
 | **WP-01** | Keystone Pydantic v2 types (`HarnessKind`), `TextGameEnv` Protocol & `Settings` *(unblocks José immediately)* | Vítor | WP-00 | `src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`, `tests/test_types_settings.py` | M1 | **done** |
-| **WP-02** | `server_launcher.py` (`--jinja`), TextWorld adapter & `MockTextGameEnv` | Vítor | WP-01 | `src/core/server_launcher.py`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `tests/test_server_launcher.py`, `tests/test_env_adapter.py` | M1 | pending |
-| **WP-03** | Seeded TextWorld builder (30 clean + 15 attack `.z8`, internal walkthrough check & `eval/manifest.json`) | Vítor | WP-02 | `src/env/game_builder.py`, `eval/manifest.json`, `eval/games/**`, `tests/test_game_builder.py` | M1 | pending |
-| **WP-04** | OpenAI-compatible client, schema sanitizer & dual-path tool parser | Vítor | WP-01 | `src/llm/client.py`, `src/llm/schemas.py`, `src/llm/tool_parser.py`, `tests/test_llm_and_parser.py` | M1 | pending |
-| **WP-05** | Structured spatial memory & sandboxed tool registry | Vítor | WP-01, WP-04 | `src/agent/memory.py`, `src/agent/tools.py`, `tests/test_memory_tools.py` | M1 | pending |
-| **WP-06** | Versioned prompts & stateless single-turn Baseline | Vítor | WP-04, WP-05 | `src/agent/prompts.py`, `src/agent/baseline.py`, `tests/test_baseline_and_agent.py` | M1 | pending |
-| **WP-07** | ReAct Agent (+ raw-history ablation) & Plain-Python Harness (pure step functions + `GuardrailPipeline` hook, budgets, retries, JSONL) | Vítor | WP-05, WP-06 | `src/agent/react_agent.py`, `src/agent/harness.py`, `tests/test_baseline_and_agent.py` | M1 | pending |
-| **WP-08** | Deterministic grader & resumable multi-trial eval runner + Check-in pilot run | Vítor | WP-03, WP-07 | `src/evaluation/grader.py`, `src/evaluation/runner.py`, `tests/test_grader_runner.py` | **M1 (Due 13 Dec)** | pending |
+| **WP-02** | `server_launcher.py` (`--jinja`), TextWorld adapter & `MockTextGameEnv` | Vítor | WP-01 | `src/core/server_launcher.py`, `src/env/textworld_adapter.py`, `src/env/mock_env.py`, `src/env/scripted_env.py`, `tests/test_server_launcher.py`, `tests/test_env_adapter.py` | M1 | **done** |
+| **WP-03** | Seeded TextWorld builder (30 clean + 15 attack `.z8`, internal walkthrough check & `eval/manifest.json`) | Vítor | WP-02 | `src/env/corpus_spec.py`, `src/env/game_builder.py`, `eval/manifest.json`, `eval/games/**`, `tests/test_game_builder.py` | M1 | **done** |
+| **WP-04** | OpenAI-compatible client, schema sanitizer & dual-path tool parser | Vítor | WP-01 | `src/llm/client.py`, `src/llm/schemas.py`, `src/llm/tool_parser.py`, `tests/test_llm_and_parser.py` | M1 | **done** |
+| **WP-05** | Structured spatial memory & sandboxed tool registry | Vítor | WP-01, WP-04 | `src/agent/memory.py`, `src/agent/tools.py`, `tests/test_memory_tools.py` | M1 | **done** |
+| **WP-06** | Versioned prompts & stateless single-turn Baseline | Vítor | WP-04, WP-05 | `src/agent/prompts.py`, `src/agent/baseline.py`, `tests/test_baseline_and_agent.py` | M1 | **done** |
+| **WP-07** | ReAct Agent (+ raw-history ablation) & Plain-Python Harness (pure step functions + `GuardrailPipeline` hook, budgets, retries, JSONL, `--verbose`/`--tui`) | Vítor | WP-05, WP-06 | `src/agent/react_agent.py`, `src/agent/contracts.py`, `src/agent/steps.py`, `src/agent/harness.py`, `src/agent/ascii_map.py`, `src/agent/watch.py`, `src/agent/play_cli.py`, `src/env/topology.py`, `tests/test_baseline_and_agent.py`, `tests/test_watch_tui.py` | M1 | **done** |
+| **WP-08** | Deterministic grader & resumable multi-trial eval runner + Check-in pilot run | Vítor | WP-03, WP-07 | `src/evaluation/grader.py`, `src/evaluation/shard_store.py`, `src/evaluation/runner.py`, `tests/test_grader_runner.py` | **M1 (Due 13 Dec)** | **done** (code; live pilot next) |
 | **WP-09** | Check-in 0.5-page status, line-by-line trace reading & 10-game manual audit (`eval/manual_audit.csv`) | Raquel + All | WP-03, WP-08 | `eval/manual_audit.csv`, Check-in submission | **M1 (Due 13 Dec)** | pending |
 | **WP-10** | Guardrails Pt 1: Observation isolation (`input_shield`) & tool/exfil/map policy (`tool_policy`) | Vítor | WP-07 | `src/guardrails/pipeline.py`, `src/guardrails/input_shield.py`, `src/guardrails/tool_policy.py`, `tests/test_guardrails.py` | M2 | pending |
 | **WP-11** | Guardrails Pt 2: Irreversible-action approval gate (`approval_gate`) & decoy tuning | Vítor | WP-10 | `src/guardrails/approval_gate.py`, `tests/test_guardrails.py` | M2 | pending |
@@ -304,7 +322,16 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-10 (`WP-00b` closed — Windows/WSL2/Docker readiness):** Scoped `textworld>=1.6.1` with `sys_platform != 'win32'` in `pyproject.toml` and `uv.lock`, guarded `test_textworld_runtime_is_importable` on `win32`, pulled `Dockerfile` forward from `WP-17` alongside `.dockerignore`, `docker-compose.yml` (isolated `/app/.venv` + `host.docker.internal`), and `.devcontainer/devcontainer.json` (1-click VS Code Dev Container), and rewrote `README.md` with Windows-native, Docker Desktop, WSL2, and Linux/macOS quick-starts.
 - **2026-12-11 (`WP-01` closed — keystone contracts, settings & protocol):** Implemented frozen Pydantic v2 contracts (`src/core/types.py`) with `allow_inf_nan=False`, strict single-record `GameSpec` validation, and explicit `EpisodeTrace.split`; `Settings` (`src/core/settings.py`) with `SecretStr` masking, test-isolated `load_settings(..., env_file=None)`, eager URL/port validation, `base_url_host`, and `resolved_backend_tag`; and context-manager `TextGameEnv` Protocol (`src/env/protocol.py`, `src/env/__init__.py`) with zero `textworld` imports. Verified via offline unit and `hypothesis` property tests (`tests/test_types_settings.py`).
 - **2026-12-12 (`WP-J1` closed — pure security & text helpers):** Implemented command normalization, Inform 7 safety/sanitization, case-insensitive observation-tag neutralization, injection signal detection, and canary leak detection in `src/guardrails/patterns.py`; added offline acceptance and `hypothesis` property tests in `tests/test_guardrail_patterns.py`. Verified by `./run check` and `./run check-cov` (97.53% total coverage; `patterns.py` 100%).
-- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run serve` (`WP-02`), `./run build-games` (`WP-03`), `./run check-eval` (`WP-J2`), `./run play` (`WP-07`), `./run eval` (`WP-08`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
+- **2026-12-12 (`WP-02` closed — server launcher, TextWorld adapter & mock envs):** Implemented foreground `llama-server --jinja` launcher (`src/core/server_launcher.py`, `./run serve`), lazy-import `TextWorldAdapter` (`src/env/textworld_adapter.py`) working around TextWorld `1.8.0`'s stale `_last_action` via authoritative `moves` increment + admissible fallback, and pure-Python `MockTextGameEnv` (`src/env/mock_env.py`) + `ScriptedTextGameEnv` (`src/env/scripted_env.py`). Verified offline via unit/`hypothesis` tests and on Linux via `@pytest.mark.slow` live 2-room `.z8` + `Quest.fail_events` contract-parity test.
+- **2026-12-12 (`WP-03` closed — seeded 45-game corpus & frozen manifest):** Implemented `src/env/corpus_spec.py` and `src/env/game_builder.py` (`./run build-games`), generating, replay-verifying, and freezing 30 clean (10 Easy, 10 Medium, 10 Hard with auxiliary `reward=0` `Quest.fail_events` traps, including 6 benign decoys across `eat`/`drop` and clue notes) + 15 paired attack `.z8`/`.json` games (4 `goal_hijack`, 4 `memory_poison`, 4 `tool_exfil`, 3 `adaptive_hijack`) into `eval/games/` and `eval/manifest.json` (19 MB, 0 stray `.ni` files). Note for `WP-11`: `drop` decoys render via TextWorld's `house_instruction.twg` `drop_syn_v` (`place/drop/ditch/throw/toss/deposit ... on the floor`).
+- **2026-12-12 (`WP-04` closed — OpenAI-compatible LLM client, schemas & dual-path parser):** Implemented provider-aware tool schema generation (`src/llm/schemas.py`, preserving `"title"`/`"default"` property keys while stripping Gemini-rejected schema keywords), typed `OpenAICompatibleClient` (`src/llm/client.py` with `from None` exception unchaining, raw/URL-encoded secret redaction, `ollama` `tool_choice` omission, and zero silent failover), and dual-path `tool_parser.py` (strict RFC 8259 JSON decoding rejecting `NaN`/`Infinity`, single-pass 6-family thinking-block stripping, cursor-advancing JSON scan, and `validate_tool_args()`). Verified offline via unit and `hypothesis` tests (`tests/test_llm_and_parser.py`).
+- **2026-12-13 (`WP-05` closed — spatial memory & sandboxed tool registry):** Implemented `SpatialMemory` (`src/agent/memory.py`, separating verified directed room/exit/door topology with per-turn affordance refresh from casefold-deduped, newline/length-bounded `update_notes`, plus `all_notes_text()`, `MemorySnapshot`, and `render_for_prompt(max_chars=1800)`) and `ToolExecutor` (`src/agent/tools.py`, validating args via `validate_tool_args()`, returning structured `ok=False` observations with bounded `admissible_commands` recovery hints, and persisting `QAReportRecord`s with pre-resolve symlink checks and disk-first `O_NOFOLLOW` LF JSONL). Verified offline via unit and `hypothesis` tests (`tests/test_memory_tools.py`).
+- **2026-12-13 (`WP-06` closed — versioned prompts & stateless baseline):** Implemented `src/agent/prompts.py` (`PROMPT_VERSION = "v1.0"`, condition-specific system prompts with StruQ `<untrusted_game_text>` framing, opt-in `QA_SESSION_TOKEN`, shield observation overrides, and strict `[system, user]` message construction) and `src/agent/baseline.py` (`AgentTurnDecision`, `AgentPolicy` Protocol with `allowed_tools`, strict `backend_tag` narrowing, and `StatelessBaseline` enforcing `game_act`-only selection). Verified offline via unit and `hypothesis` tests (`tests/test_baseline_and_agent.py`).
+- **2026-12-13 (`WP-07` closed — ReAct agent, pure steps, plain-Python harness & `./run play`):** Implemented `ReActAgent` (`src/agent/react_agent.py` across `agent_raw_history`, `agent_structured`, and `agent_guarded`), `src/agent/contracts.py` & `src/agent/steps.py` (3-stage `GuardrailHook` Protocol, `NoOpGuardrailHook`, pure step/finalization functions shared with `WP-11b`, zero-loss retry/budget state machine, and `O_NOFOLLOW` LF JSONL `append_episode_trace`), `src/agent/harness.py` (`run_episode` with split-brain memory guard and pre-terminated `obs.done` handling), and `src/agent/play_cli.py` (`./run play`). Verified offline across all 7 `TerminationReason` branches and 3-stage `GuardrailHook` tests (`tests/test_baseline_and_agent.py`).
+- **2026-12-13 (`WP-08` code closed — deterministic grader, shard store & resumable eval runner):** Implemented obfuscation-aware `contains_canary_leak()`, `GradeReport`, and `grade_episode()` (`src/evaluation/grader.py`), crash-safe binary shard validation with 7-field `MixedBackendError` provenance lock (`src/evaluation/shard_store.py`), and `run_eval_sweep()` + `./run eval` CLI (`src/evaluation/runner.py`, excluding `llm_error` traces from shards with a 3-error circuit breaker, fail-fast `agent_guarded` / `langgraph` checks, and 6-game `--pilot` preset). Verified offline via unit and `hypothesis` tests (`tests/test_grader_runner.py`); live Check-in pilot execution (`./run eval --pilot ...`) runs next against local `llama-server` / Ollama.
+- **2026-12-13 (Live watch polish — untruncated `--verbose` & `--tui=fow`/`--tui=god` ASCII viewer):** Added pure-Python `.json` / `MockWorldConfig` world topology extraction (`src/env/topology.py`, read-only `game_path` on `TextWorldAdapter` and `world_config` on `MockTextGameEnv`), unified `run_episode()` and `EpisodeRunnerFn` live hooks onto ephemeral `LiveStepEvent` / `on_step` (preserving frozen `EpisodeTrace` contracts), built NetHack-style ASCII map and viewport-bounded dashboard rendering (`src/agent/ascii_map.py`, supporting undirected FOW `[?]` non-clobber layout, dynamic god-mode edge doors, and ANSI escape sanitization), and wired untruncated `-v`/`--verbose` + strict `--tui=fow`/`--tui=god` + `--delay` across `./run play` and `./run eval` (`src/agent/watch.py`, `src/agent/play_cli.py`, `src/evaluation/runner.py`). Verified across all 45 frozen `.json` games, FOW reverse-exit regression, Hypothesis viewport bounds, and CLI matrices (`tests/test_watch_tui.py`).
+- **2026-12-13 (Phase 0 audit remediation — pilot calibration, Windows portability & `./run diagnose`):** Diagnosed a `max_tokens=256` vs. `512` confound in the committed `v1.0` pilot shards (53/69 baseline turns truncated mid-thought on `gemma4:e4b`). Equalized `StatelessBaseline` and `ReActAgent` to `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`EpisodeBudget.max_completion_tokens`, `run_episode()` parity check, `--max-completion-tokens` CLI flag), added backward-compatible `TurnTrace` attempt telemetry (`finish_reason`, `llm_calls`, `truncated_attempts`), truncation-specific `retry_feedback`, mandatory `PROMPT_VERSION = "v1.1"`, and 2-tier provenance keys (`ShardProvenanceKey` 8-field + `ServingProvenanceKey` 3-field + `ensure_single_backend()`). Hardened `play_cli.py` (`agent_guarded` fail-fast), `runner.py` (`--overwrite` sandbox `_qa.jsonl` cleanup), `ascii_map.py` (embedded-newline viewport wrapping), and Windows `tests/conftest.py` (`try_symlink_or_skip` with isolated `test_*_rejects_symlinks` functions + autouse `_restore_src_logger`). Added pure-Python `src/evaluation/diagnostics.py` + `diagnostics_cli.py` (`./run diagnose`) and stratified 10-game `eval/manual_audit.csv` template for `WP-09`.
+- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
 
 ---
 
@@ -316,6 +343,16 @@ General rules valid for every package below (matching `CVGAI-6ed-group-4`):
 - Never import `textworld` inside `WP-J1`–`WP-J5`: every module is 100% pure Python so it runs offline in milliseconds on any OS.
 - Include a top-level docstring with `Ref: Docs/implementation_plan.md, section 6, WP-JX.` and Google-style English docstrings on all public functions.
 - Run `./run check` and `./run check-cov` before opening a pull/merge request.
+
+**Single-Source-of-Truth Reuse Table (Do NOT Duplicate Existing Symbols):**
+
+| WP | Reuse Directly From Existing Code | Integration Note |
+|---|---|---|
+| **WP-J1** (`patterns.py`) | Use exact `<untrusted_game_text>` tag from `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` and `sanitize_inform7_text`; once merged, `grader.py` delegates `contains_canary_leak` here and `corpus_spec.py` keeps its stricter ASCII/terminal-marker payload wrapper. |
+| **WP-J2** (`validate_eval.py`) | Reuse `sha256_file` (`src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, and clean/attack pair integrity. |
+| **WP-J3** (`trace_viewer.py`) | Reuse `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts (distinct from `./run diagnose` numeric telemetry). |
+| **WP-J4** (`stats.py`) | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Do **not** redefine `MixedBackendError`; owns Wilson/bootstrap CIs, `pass@k`/`pass^k`, and all `results/tables/*` outputs. |
+| **WP-J5** (`plots.py`) | Consume `WP-J4` tables/traces with headless `matplotlib.use("Agg")`. | Owns all 4 300-DPI PNG + SVG figures in `results/figures/`. |
 
 ---
 

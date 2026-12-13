@@ -32,6 +32,8 @@ dev = [
 
 [tool.poe.env]
 PYTHONUTF8 = "1"
+PYTHONPYCACHEPREFIX = ".cache/pycache"
+HYPOTHESIS_STORAGE_DIRECTORY = ".cache/hypothesis"
 
 [tool.poe.tasks]
 format = "ruff format --line-length 120 src tests"
@@ -40,6 +42,11 @@ lint-fix = "ruff check --fix src tests"
 typecheck = "pyright src tests"
 test = "pytest"
 test-all = "pytest -m ''"
+serve = "python -m src.core.server_launcher"
+build-games = "python -m src.env.game_builder"
+play = "python -m src.agent.play_cli"
+eval = "python -m src.evaluation.eval_cli"
+diagnose = "python -m src.evaluation.diagnostics_cli"
 
 check = ["format", "lint", "typecheck", "test"]
 check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
@@ -54,6 +61,7 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+cache_dir = ".cache/pytest"
 addopts = "-q --strict-markers -m 'not slow'"
 markers = [
     "slow: tests that compile/run live TextWorld binaries or invoke real LLM endpoints (deselected by default)",
@@ -62,15 +70,17 @@ markers = [
 [tool.coverage.run]
 source = ["src"]
 branch = true
+data_file = ".cache/.coverage"
 
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-exclude_also = ['^\s*\.\.\.$', 'if TYPE_CHECKING:']
+exclude_also = ['^\s*\.\.\.$', 'if TYPE_CHECKING:', 'if __name__ == .__main__.:']
 
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+cache-dir = ".cache/ruff"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RET"]
@@ -90,3 +100,6 @@ include = ["src", "tests"]
 exclude = [".venv", "Docs"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
+
+[tool.complexipy]
+cache-dir = ".cache/complexipy"

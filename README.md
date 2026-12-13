@@ -5,13 +5,29 @@ Group 4 project for **Agentic AI (ISEG Applied AI/ML, 2026–2027)** — Vítor 
 We build, evaluate, and attack an autonomous tool-using LLM agent playing procedurally generated interactive-fiction games in **Microsoft TextWorld**, evaluated through the real-world lens of an **automated QA playtester operating over untrusted, user-generated text games**. A stateless single-turn command selector serves as the controlled baseline, and we evaluate both a **plain Python harness** and a **thin LangGraph state-graph harness** directly over the OpenAI SDK (with Pydantic v2 schemas and JSONL tracing).
 
 - Engineering specification & WP contracts: [`Docs/implementation_plan.md`](Docs/implementation_plan.md)
+- Architecture overview & diagrams: [`Docs/architecture/overview.md`](Docs/architecture/overview.md)
+- Contributor & onboarding guide: [`Docs/guides/contributor_guide.md`](Docs/guides/contributor_guide.md)
 - Submitted proposal: [`Docs/G4 - Proposta - Text-Adventure Player V3.pdf`](Docs/G4%20-%20Proposta%20-%20Text-Adventure%20Player%20V3.pdf)
 - Repository conventions & invariants: [`AGENTS.md`](AGENTS.md)
 
+## Quick-Start (3 Steps — Teaching Staff & Local Demo)
+
+```bash
+# 1. Install locked Python 3.12 environment (Linux/macOS/WSL2; on Windows use Docker or .\run.bat)
+uv sync
+
+# 2. Configure the free OpenAI-compatible endpoint (Ollama, llama-server, or Google AI Studio)
+cp .env.example .env   # set COURSE_MODEL, COURSE_BASE_URL, COURSE_API_KEY
+
+# 3. Verify offline tests and run one frozen TextWorld task
+./run check
+./run play --game clean_easy_01 --condition agent_structured -v
+```
+
 ## Current Status
 
-- **Completed**: `WP-00`, `WP-00b`, `WP-01` & `WP-J1` — repository skeleton, locked Python 3.12 environment (`uv.lock` with `textworld 1.8.0` scoped to non-Windows hosts), `./run` / `run.bat` task wrappers, centralized logging, local-first pre-commit hooks, GitHub Actions CI, clean-room `Dockerfile` + `docker-compose.yml` + 1-click `.devcontainer/`, green-start offline tests, keystone contracts (`src/core/types.py`, `src/core/settings.py`, `src/env/protocol.py`), and pure security/text helpers (`src/guardrails/patterns.py`).
-- **Planned (`WP-02` – `WP-17` & `WP-J2` – `WP-J5`)**: TextWorld adapter & 30 clean + 15 paired adversarial `.z8` game suite, OpenAI-compatible LLM client & dual-path tool parser, stateless baseline, ReAct memory agent & plain-Python harness (`WP-07`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's remaining pure-Python work (`WP-J2`–`WP-J5`: eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
+- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-J1`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07`, `WP-08` (including committed 6-game Check-in pilot shards under `results/runs/`), plus `WP-09` execution-health diagnostics (`src/evaluation/diagnostics.py`, `src/evaluation/diagnostics_cli.py` / `./run diagnose`) and the stratified 10-game `eval/manual_audit.csv` template. Both `StatelessBaseline` and `ReActAgent` share `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`PROMPT_VERSION = "v1.1"`) with attempt-level truncation telemetry and 2-tier provenance locking (`ShardProvenanceKey` + `ServingProvenanceKey`).
+- **Planned (`WP-09` human audit completion, `WP-10` – `WP-17` & `WP-J1` – `WP-J5`)**: Complete human verdicts in `eval/manual_audit.csv` + Check-in status (`WP-09`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's pure-Python non-blocking track (`WP-J1`–`WP-J5`: security patterns, eval validator, trace viewer, stats, plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
 
 ---
 
@@ -131,11 +147,36 @@ Open a short PR (`<= ~250` lines net diff) summarizing what it does, how it was 
 
 ## Model Configuration (`COURSE_*` Variables)
 
-When the agent runner lands (`WP-01` / `WP-04` / `WP-07`), all free OpenAI-compatible endpoints are configured via the course standard variables (copy `.env.example` to `.env`; never commit `.env`):
+All free OpenAI-compatible endpoints are configured via the course standard variables in `src/core/settings.py` (copy `.env.example` to `.env`; never commit `.env`):
 
 - `COURSE_MODEL` (default: `gemma4:e4b`)
 - `COURSE_BASE_URL` (default: `http://localhost:11434/v1` for Ollama; use `http://host.docker.internal:11434/v1` from Docker; also supports local `llama-server --jinja` and Google AI Studio free tier `https://generativelanguage.googleapis.com/v1beta/openai/`)
 - `COURSE_API_KEY` (default: `ollama`)
+
+## Running & Watching Episodes (`./run play` and `./run eval`)
+
+Both `./run play` and `./run eval` stream clean final summaries to `stdout` and support live observation on `stderr` via mutually exclusive `-v`/`--verbose` and `--tui` modes:
+
+- `-v` / `--verbose`: Streams untruncated turn-by-turn reasoning, raw model output, tool calls, guardrail decisions, and multi-line environment feedback.
+- `--tui=fow`: Renders a live NetHack-style ASCII dashboard in fog-of-war mode, revealing rooms, verified exits, `#` closed/locked markers, `[?]` unexplored exits, inventory, objective, agent notes, and recent actions as the agent explores.
+- `--tui=god`: Renders an omniscient NetHack-style ASCII dashboard parsed from the game's `.json` sidecar (or `MockWorldConfig`), showing all rooms, unvisited `(Room)` nodes, and live `#` door states from step 0.
+- `--delay <seconds>`: Optional pause after each `--tui` frame for watching fast local GPU runs.
+
+```bash
+# Watch a single episode in fog-of-war or omniscient ASCII mode
+./run play --game clean_hard_01 --condition agent_structured --tui=fow --delay 0.3
+./run play --mock --tui=god
+
+# Run the 6-game Check-in pilot with untruncated verbose logs or live TUI
+./run eval --pilot --condition agent_structured -v
+./run eval --pilot --condition agent_structured --tui=fow --delay 0.2
+
+# Run deterministic execution-health diagnostics & paired sanity diff on JSONL shards
+./run diagnose \
+  --baseline results/runs/baseline_python_gemma4_e4b_pilot.jsonl \
+  --agent results/runs/agent_structured_python_gemma4_e4b_pilot.jsonl \
+  --episode attack_medium_02
+```
 
 ## Work-Package Roadmap & Milestones
 

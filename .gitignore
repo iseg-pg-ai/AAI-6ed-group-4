@@ -1,11 +1,13 @@
 # Virtual environments and Python caches
 .venv/
+.cache/
 __pycache__/
 *.py[cod]
 *.egg-info/
 .ruff_cache/
 .pytest_cache/
 .hypothesis/
+.complexipy_cache/
 .mutmut-cache
 .coverage
 .coverage.*

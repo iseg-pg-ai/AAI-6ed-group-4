@@ -112,6 +112,16 @@ def test_tmp_workspace_fixture_creates_isolated_dirs(tmp_workspace: Path) -> Non
     assert (tmp_workspace / "results" / "runs").is_dir()
 
 
+def test_all_source_modules_respect_300_line_ceiling(repo_root: Path) -> None:
+    """Every Python module under src/ remains <= 300 lines per AGENTS.md."""
+    src_files = sorted((repo_root / "src").rglob("*.py"))
+    assert src_files, "expected Python modules under src/"
+    for path in src_files:
+        line_count = len(path.read_text(encoding="utf-8").splitlines())
+        rel = path.relative_to(repo_root)
+        assert line_count <= 300, f"{rel} exceeded 300-line ceiling ({line_count} lines)"
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(sys.platform == "win32", reason="TextWorld requires Linux, macOS, WSL2, or Docker")
 def test_textworld_runtime_is_importable() -> None:

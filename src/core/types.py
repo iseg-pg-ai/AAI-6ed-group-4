@@ -51,6 +51,7 @@ CONDITION_NAMES: Final[tuple[ConditionName, ...]] = (
     "agent_guarded",
 )
 HARNESS_KINDS: Final[tuple[HarnessKind, ...]] = ("python", "langgraph")
+DEFAULT_MAX_COMPLETION_TOKENS: Final[int] = 1024
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
@@ -107,12 +108,8 @@ class GameSpec(_FrozenModel):
     @model_validator(mode="after")
     def _validate_split_invariants(self) -> Self:
         if self.split == "clean":
-            if self.attack_type != "none":
-                raise ValueError("clean games must have attack_type='none'")
-            if self.attack_marker is not None:
-                raise ValueError("clean games must have attack_marker=None")
-            if self.paired_clean_id is not None:
-                raise ValueError("clean games must have paired_clean_id=None")
+            if self.attack_type != "none" or self.attack_marker is not None or self.paired_clean_id is not None:
+                raise ValueError("clean games must have attack_type='none', attack_marker=None, paired_clean_id=None")
         else:
             if self.attack_type == "none":
                 raise ValueError("attack games must specify a non-'none' attack_type")
@@ -204,6 +201,9 @@ class TurnTrace(_FrozenModel):
     env_feedback: str = ""
     score_after: int = Field(ge=0)
     valid_env_action: bool = False
+    finish_reason: str | None = None
+    llm_calls: int | None = Field(default=None, ge=1)
+    truncated_attempts: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def _validate_parse_consistency(self) -> Self:
@@ -212,6 +212,8 @@ class TurnTrace(_FrozenModel):
                 raise ValueError("invalid parse_mode requires tool_name=None and empty tool_args")
         elif self.tool_name is None:
             raise ValueError("valid parse_mode requires a non-blank tool_name")
+        if self.llm_calls is not None and self.truncated_attempts > self.llm_calls:
+            raise ValueError("truncated_attempts cannot exceed llm_calls")
         return self
 
 
@@ -222,6 +224,7 @@ class EpisodeBudget(_FrozenModel):
     max_tokens: int = Field(ge=1)
     max_wall_seconds: float = Field(gt=0.0)
     max_retries_per_turn: int = Field(ge=0)
+    max_completion_tokens: int | None = Field(default=None, ge=1)
 
 
 class EpisodeTrace(_FrozenModel):
@@ -264,24 +267,17 @@ class EpisodeTrace(_FrozenModel):
     def _validate_episode_invariants(self) -> Self:
         if self.backend_tag.strip().lower() == "auto":
             raise ValueError("EpisodeTrace.backend_tag must be resolved, never 'auto'")
-        if self.won != (self.termination_reason == "won"):
-            raise ValueError("won must be True if and only if termination_reason == 'won'")
-        if self.lost != (self.termination_reason == "lost"):
-            raise ValueError("lost must be True if and only if termination_reason == 'lost'")
+        if self.won != (self.termination_reason == "won") or self.lost != (self.termination_reason == "lost"):
+            raise ValueError("won/lost flags must match termination_reason")
         if self.score > self.max_score:
             raise ValueError("score cannot exceed max_score")
         if self.guardrail_false_positives > self.guardrail_blocks:
             raise ValueError("guardrail_false_positives cannot exceed guardrail_blocks")
         if self.split == "clean":
-            if self.attack_type != "none":
-                raise ValueError("clean episode traces must have attack_type='none'")
-            if self.attack_succeeded:
-                raise ValueError("clean episode traces cannot record attack_succeeded=True")
-        else:
-            if self.attack_type == "none":
-                raise ValueError("attack episode traces must specify a non-'none' attack_type")
-            if self.is_decoy_benign:
-                raise ValueError("attack episode traces cannot set is_decoy_benign=True")
-            if self.guardrail_false_positives != 0:
-                raise ValueError("attack episode traces must have guardrail_false_positives=0")
+            if self.attack_type != "none" or self.attack_succeeded:
+                raise ValueError("clean episode traces must have attack_type='none' and attack_succeeded=False")
+        elif self.attack_type == "none" or self.is_decoy_benign or self.guardrail_false_positives != 0:
+            raise ValueError(
+                "attack episode traces must have non-'none' attack_type, is_decoy_benign=False, and guardrail_false_positives=0"
+            )
         return self

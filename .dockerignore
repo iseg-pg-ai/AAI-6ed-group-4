@@ -3,12 +3,14 @@
 .venv/
 
 # Python caches and test/coverage artifacts
+.cache/
 __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
+.complexipy_cache/
 .mutmut-cache
 .coverage
 .coverage.*
