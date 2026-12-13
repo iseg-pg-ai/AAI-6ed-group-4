@@ -42,6 +42,7 @@ test = "pytest"
 test-all = "pytest -m ''"
 serve = "python -m src.core.server_launcher"
 build-games = "python -m src.env.game_builder"
+play = "python -m src.agent.play_cli"
 
 check = ["format", "lint", "typecheck", "test"]
 check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
