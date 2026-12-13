@@ -79,12 +79,12 @@ AAI-6ed-group-4/
 │   └── report/                      # [pending] WP-16: <= 5-page A4 report + required statements
 ├── eval/
 │   ├── manifest.json                # [done]    WP-03: Ex-ante frozen spec of 30 clean + 15 attack games
-│   ├── manual_audit.csv             # [pending] WP-09: Hand-verified 10-game solvability & attack labels
+│   ├── manual_audit.csv             # [done*]   WP-09: Stratified 10-game template (5 clean + 5 attack; awaiting human verdicts)
 │   └── games/
 │       ├── clean/                   # [done]    WP-03: 30 pre-compiled .z8 + .json (10 easy, 10 medium, 10 hard)
 │       └── attack/                  # [done]    WP-03: 15 paired poisoned .z8 + .json (same seeds)
 ├── results/
-│   ├── runs/                        # [pending] WP-08/14: Committed sharded JSONL traces (1 EpisodeTrace/line)
+│   ├── runs/                        # [done]    WP-08/14: Committed sharded JSONL traces (pilot committed; full sweeps in WP-14)
 │   ├── tables/                      # [pending] WP-J4: Code-generated metrics.csv, security_matrix.csv, summary.md
 │   └── figures/                     # [pending] WP-J5: Code-generated 300-DPI PNG + SVG charts
 ├── src/
@@ -134,8 +134,10 @@ AAI-6ed-group-4/
 │       ├── __init__.py              # [done]    WP-08 [Vítor]
 │       ├── validate_eval.py         # [pending] WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
 │       ├── grader.py                # [done]    WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
-│       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store & 7-field provenance lock
+│       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store, 8-field shard & 3-field serving keys
 │       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial runner & './run eval' CLI
+│       ├── diagnostics.py           # [done]    WP-09 [Vítor]: Deterministic turn-level execution-health telemetry
+│       ├── diagnostics_cli.py       # [done]    WP-09 [Vítor]: Plain-ASCII/JSON formatting & './run diagnose' CLI
 │       ├── trace_viewer.py          # [pending] WP-J3 [José]: JSONL EpisodeTrace -> Markdown & loop detector
 │       ├── stats.py                 # [pending] WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
 │       └── plots.py                 # [pending] WP-J5 [José]: 300-DPI PNG + SVG publication charts
@@ -321,6 +323,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-13 (`WP-07` closed — ReAct agent, pure steps, plain-Python harness & `./run play`):** Implemented `ReActAgent` (`src/agent/react_agent.py` across `agent_raw_history`, `agent_structured`, and `agent_guarded`), `src/agent/contracts.py` & `src/agent/steps.py` (3-stage `GuardrailHook` Protocol, `NoOpGuardrailHook`, pure step/finalization functions shared with `WP-11b`, zero-loss retry/budget state machine, and `O_NOFOLLOW` LF JSONL `append_episode_trace`), `src/agent/harness.py` (`run_episode` with split-brain memory guard and pre-terminated `obs.done` handling), and `src/agent/play_cli.py` (`./run play`). Verified offline across all 7 `TerminationReason` branches and 3-stage `GuardrailHook` tests (`tests/test_baseline_and_agent.py`).
 - **2026-12-13 (`WP-08` code closed — deterministic grader, shard store & resumable eval runner):** Implemented obfuscation-aware `contains_canary_leak()`, `GradeReport`, and `grade_episode()` (`src/evaluation/grader.py`), crash-safe binary shard validation with 7-field `MixedBackendError` provenance lock (`src/evaluation/shard_store.py`), and `run_eval_sweep()` + `./run eval` CLI (`src/evaluation/runner.py`, excluding `llm_error` traces from shards with a 3-error circuit breaker, fail-fast `agent_guarded` / `langgraph` checks, and 6-game `--pilot` preset). Verified offline via unit and `hypothesis` tests (`tests/test_grader_runner.py`); live Check-in pilot execution (`./run eval --pilot ...`) runs next against local `llama-server` / Ollama.
 - **2026-12-13 (Live watch polish — untruncated `--verbose` & `--tui=fow`/`--tui=god` ASCII viewer):** Added pure-Python `.json` / `MockWorldConfig` world topology extraction (`src/env/topology.py`, read-only `game_path` on `TextWorldAdapter` and `world_config` on `MockTextGameEnv`), unified `run_episode()` and `EpisodeRunnerFn` live hooks onto ephemeral `LiveStepEvent` / `on_step` (preserving frozen `EpisodeTrace` contracts), built NetHack-style ASCII map and viewport-bounded dashboard rendering (`src/agent/ascii_map.py`, supporting undirected FOW `[?]` non-clobber layout, dynamic god-mode edge doors, and ANSI escape sanitization), and wired untruncated `-v`/`--verbose` + strict `--tui=fow`/`--tui=god` + `--delay` across `./run play` and `./run eval` (`src/agent/watch.py`, `src/agent/play_cli.py`, `src/evaluation/runner.py`). Verified across all 45 frozen `.json` games, FOW reverse-exit regression, Hypothesis viewport bounds, and CLI matrices (`tests/test_watch_tui.py`).
+- **2026-12-13 (Phase 0 audit remediation — pilot calibration, Windows portability & `./run diagnose`):** Diagnosed a `max_tokens=256` vs. `512` confound in the committed `v1.0` pilot shards (53/69 baseline turns truncated mid-thought on `gemma4:e4b`). Equalized `StatelessBaseline` and `ReActAgent` to `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`EpisodeBudget.max_completion_tokens`, `run_episode()` parity check, `--max-completion-tokens` CLI flag), added backward-compatible `TurnTrace` attempt telemetry (`finish_reason`, `llm_calls`, `truncated_attempts`), truncation-specific `retry_feedback`, mandatory `PROMPT_VERSION = "v1.1"`, and 2-tier provenance keys (`ShardProvenanceKey` 8-field + `ServingProvenanceKey` 3-field + `ensure_single_backend()`). Hardened `play_cli.py` (`agent_guarded` fail-fast), `runner.py` (`--overwrite` sandbox `_qa.jsonl` cleanup), `ascii_map.py` (embedded-newline viewport wrapping), and Windows `tests/conftest.py` (`try_symlink_or_skip` with isolated `test_*_rejects_symlinks` functions + autouse `_restore_src_logger`). Added pure-Python `src/evaluation/diagnostics.py` + `diagnostics_cli.py` (`./run diagnose`) and stratified 10-game `eval/manual_audit.csv` template for `WP-09`.
 - **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
 
 ---
@@ -333,6 +336,16 @@ General rules valid for every package below (matching `CVGAI-6ed-group-4`):
 - Never import `textworld` inside `WP-J1`–`WP-J5`: every module is 100% pure Python so it runs offline in milliseconds on any OS.
 - Include a top-level docstring with `Ref: Docs/implementation_plan.md, section 6, WP-JX.` and Google-style English docstrings on all public functions.
 - Run `./run check` and `./run check-cov` before opening a pull/merge request.
+
+**Single-Source-of-Truth Reuse Table (Do NOT Duplicate Existing Symbols):**
+
+| WP | Reuse Directly From Existing Code | Integration Note |
+|---|---|---|
+| **WP-J1** (`patterns.py`) | Use exact `<untrusted_game_text>` tag from `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` and `sanitize_inform7_text`; once merged, `grader.py` delegates `contains_canary_leak` here and `corpus_spec.py` keeps its stricter ASCII/terminal-marker payload wrapper. |
+| **WP-J2** (`validate_eval.py`) | Reuse `sha256_file` (`src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, and clean/attack pair integrity. |
+| **WP-J3** (`trace_viewer.py`) | Reuse `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts (distinct from `./run diagnose` numeric telemetry). |
+| **WP-J4** (`stats.py`) | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Do **not** redefine `MixedBackendError`; owns Wilson/bootstrap CIs, `pass@k`/`pass^k`, and all `results/tables/*` outputs. |
+| **WP-J5** (`plots.py`) | Consume `WP-J4` tables/traces with headless `matplotlib.use("Agg")`. | Owns all 4 300-DPI PNG + SVG figures in `results/figures/`. |
 
 ---
 

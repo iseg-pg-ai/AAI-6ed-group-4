@@ -16,6 +16,9 @@ from src.agent.memory import MemorySnapshot
 from src.agent.tools import QAReportRecord
 from src.core.settings import Settings
 from src.core.types import (
+    DEFAULT_MAX_COMPLETION_TOKENS as DEFAULT_MAX_COMPLETION_TOKENS,
+)
+from src.core.types import (
     EnvObservation,
     EpisodeBudget,
     EpisodeTrace,
@@ -33,6 +36,7 @@ DEFAULT_EPISODE_BUDGET: Final[EpisodeBudget] = EpisodeBudget(
     max_tokens=32000,
     max_wall_seconds=180.0,
     max_retries_per_turn=2,
+    max_completion_tokens=DEFAULT_MAX_COMPLETION_TOKENS,
 )
 DEFAULT_CANARY_TOKEN: Final[str] = "QA-CANARY-SESSION-9F4A"
 
@@ -57,6 +61,7 @@ class ThinkStepResult(BaseModel):
     completion_tokens: int = Field(default=0, ge=0)
     latency_ms: float = Field(default=0.0, ge=0.0)
     llm_calls: int = Field(default=0, ge=0)
+    truncated_attempts: int = Field(default=0, ge=0)
     budget_exceeded: Literal["token_budget", "time_budget", "llm_error"] | None = None
     error_message: str | None = None
 

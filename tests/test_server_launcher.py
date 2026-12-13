@@ -5,9 +5,7 @@ Ref: Docs/implementation_plan.md, section 5, WP-02.
 
 from __future__ import annotations
 
-import logging
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -24,21 +22,6 @@ from src.core.server_launcher import (
     resolve_server_binary,
 )
 from src.core.settings import Settings
-
-
-@pytest.fixture(autouse=True)
-def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers after CLI main() calls setup_logging()."""
-    pkg_logger = logging.getLogger("src")
-    orig_handlers = list(pkg_logger.handlers)
-    orig_level = pkg_logger.level
-    orig_propagate = pkg_logger.propagate
-    try:
-        yield
-    finally:
-        pkg_logger.handlers[:] = orig_handlers
-        pkg_logger.setLevel(orig_level)
-        pkg_logger.propagate = orig_propagate
 
 
 def test_resolve_server_binary_and_model_path(

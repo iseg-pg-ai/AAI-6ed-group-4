@@ -5,7 +5,6 @@ Ref: Docs/implementation_plan.md, section 4, WP-05.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -161,16 +160,25 @@ def test_sandbox_path_containment_and_symlink_guards(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         resolve_sandboxed_jsonl_path(Path("qa.jsonl"), file_as_dir)
 
-    # Pre-resolve symlink checks (leaf and intermediate directory)
+
+def test_sandbox_path_rejects_symlinks(tmp_path: Path) -> None:
+    """resolve_sandboxed_jsonl_path rejects leaf and intermediate directory symlinks."""
+    from tests.conftest import try_symlink_or_skip
+
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    outside = tmp_path / "outside.jsonl"
+    outside.write_text("secret\n", encoding="utf-8")
+
     leaf_link = sandbox / "leaf_link.jsonl"
-    os.symlink(outside, leaf_link)
+    try_symlink_or_skip(outside, leaf_link)
     with pytest.raises(ValueError):
         resolve_sandboxed_jsonl_path(Path("leaf_link.jsonl"), sandbox)
     with pytest.raises(ValueError):
         resolve_sandboxed_jsonl_path(leaf_link, None)
 
     dir_link = sandbox / "dir_link"
-    os.symlink(tmp_path, dir_link)
+    try_symlink_or_skip(tmp_path, dir_link)
     with pytest.raises(ValueError):
         resolve_sandboxed_jsonl_path(Path("dir_link/qa.jsonl"), sandbox)
 

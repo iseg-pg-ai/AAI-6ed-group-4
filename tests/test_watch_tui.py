@@ -7,9 +7,8 @@ from __future__ import annotations
 
 import io
 import json
-import logging
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -41,19 +40,6 @@ from src.env import (
 from src.env.corpus_spec import write_manifest
 from src.evaluation import runner
 from src.llm import LLMClientError, LLMResponse, NativeToolCall
-
-
-@pytest.fixture(autouse=True)
-def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers after CLI main() calls setup_logging()."""
-    pkg_logger = logging.getLogger("src")
-    orig_handlers, orig_level, orig_propagate = list(pkg_logger.handlers), pkg_logger.level, pkg_logger.propagate
-    try:
-        yield
-    finally:
-        pkg_logger.handlers[:] = orig_handlers
-        pkg_logger.setLevel(orig_level)
-        pkg_logger.propagate = orig_propagate
 
 
 class _FakeLLMClient:

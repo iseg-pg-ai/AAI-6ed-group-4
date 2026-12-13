@@ -16,7 +16,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from src.agent.baseline import AgentPolicy, StatelessBaseline
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, EpisodeProvenance, LiveStepEvent
+from src.agent.contracts import (
+    DEFAULT_EPISODE_BUDGET,
+    DEFAULT_MAX_COMPLETION_TOKENS,
+    EpisodeProvenance,
+    GuardrailHook,
+    LiveStepEvent,
+)
 from src.agent.harness import run_episode
 from src.agent.react_agent import ReActAgent
 from src.agent.watch import (
@@ -86,17 +92,25 @@ def resolve_game_and_env(game_arg: str | None, use_mock: bool, settings: Setting
     return adhoc_spec, TextWorldAdapter(z8_path)
 
 
-def build_policy(condition: ConditionName, client: LLMClient, temperature: float | None) -> AgentPolicy:
+def build_policy(
+    condition: ConditionName,
+    client: LLMClient,
+    temperature: float | None,
+    *,
+    max_tokens: int | None = None,
+) -> AgentPolicy:
     """Instantiate StatelessBaseline or ReActAgent for the requested condition."""
+    cap = DEFAULT_MAX_COMPLETION_TOKENS if max_tokens is None else max_tokens
     if condition == "baseline":
-        return StatelessBaseline(client, temperature=temperature)
-    return ReActAgent(client, condition=condition, temperature=temperature)
+        return StatelessBaseline(client, temperature=temperature, max_tokens=cap)
+    return ReActAgent(client, condition=condition, temperature=temperature, max_tokens=cap)
 
 
 def main(
     argv: Sequence[str] | None = None,
     settings_override: Settings | None = None,
     llm_client: LLMClient | None = None,
+    guardrail_hook: GuardrailHook | None = None,
 ) -> int:
     """CLI entry point wired to './run play'."""
     setup_logging()
@@ -116,6 +130,7 @@ def main(
     parser.add_argument("--condition", choices=CONDITION_NAMES, default="agent_structured", help="Policy condition.")
     parser.add_argument("--max-steps", type=int, default=DEFAULT_EPISODE_BUDGET.max_steps)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_EPISODE_BUDGET.max_tokens)
+    parser.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
     parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--trace-out", type=Path, default=None, help="Optional JSONL path to append EpisodeTrace.")
@@ -132,11 +147,19 @@ def main(
             max_tokens=args.max_tokens,
             max_wall_seconds=args.max_wall_seconds,
             max_retries_per_turn=DEFAULT_EPISODE_BUDGET.max_retries_per_turn,
+            max_completion_tokens=args.max_completion_tokens,
         )
     except ValidationError as exc:
         logger.error("Invalid configuration or budget: %s", exc)
         return 1
     setup_logging(level=settings.log_level)
+
+    if args.condition == "agent_guarded" and guardrail_hook is None:
+        logger.error(
+            "condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11); "
+            "choose baseline, agent_raw_history, or agent_structured."
+        )
+        return 1
 
     try:
         spec, env = resolve_game_and_env(args.game, bool(args.mock), settings)
@@ -144,7 +167,7 @@ def main(
         with contextlib.ExitStack() as stack:
             client = llm_client if llm_client is not None else stack.enter_context(OpenAICompatibleClient(settings))
             stack.enter_context(env)
-            policy = build_policy(args.condition, client, args.temperature)
+            policy = build_policy(args.condition, client, args.temperature, max_tokens=budget.max_completion_tokens)
             on_step = print_turn_live if args.verbose else None
             if tui_mode is not None:
                 stack.enter_context(tui_logging_guard(True))
@@ -166,6 +189,7 @@ def main(
                 policy,
                 game_spec=spec,
                 provenance=provenance,
+                guardrail_hook=guardrail_hook,
                 budget=budget,
                 trace_path=args.trace_out,
                 on_step=on_step,

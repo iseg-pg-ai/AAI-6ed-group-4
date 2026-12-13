@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import builtins
 import json
-import logging
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -44,21 +43,6 @@ from src.env.game_builder import (
     main,
     verify_compiled_game,
 )
-
-
-@pytest.fixture(autouse=True)
-def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers after CLI main() calls setup_logging()."""
-    pkg_logger = logging.getLogger("src")
-    orig_handlers = list(pkg_logger.handlers)
-    orig_level = pkg_logger.level
-    orig_propagate = pkg_logger.propagate
-    try:
-        yield
-    finally:
-        pkg_logger.handlers[:] = orig_handlers
-        pkg_logger.setLevel(orig_level)
-        pkg_logger.propagate = orig_propagate
 
 
 def test_inform7_payload_sanitizer_and_safety_checks() -> None:

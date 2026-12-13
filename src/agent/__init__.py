@@ -9,6 +9,7 @@ from src.agent.baseline import AgentPolicy, AgentTurnDecision, StatelessBaseline
 from src.agent.contracts import (
     DEFAULT_CANARY_TOKEN,
     DEFAULT_EPISODE_BUDGET,
+    DEFAULT_MAX_COMPLETION_TOKENS,
     EpisodeProvenance,
     EpisodeRunResult,
     GuardrailHook,
@@ -30,6 +31,7 @@ from src.agent.prompts import (
 from src.agent.react_agent import AgentCondition, ReActAgent
 from src.agent.steps import (
     append_episode_trace,
+    assert_policy_budget_parity,
     build_turn_trace,
     finalize_episode_trace,
     run_approval_gate_step,
@@ -48,6 +50,7 @@ __all__ = [
     "BASELINE_TOOL_NAMES",
     "DEFAULT_CANARY_TOKEN",
     "DEFAULT_EPISODE_BUDGET",
+    "DEFAULT_MAX_COMPLETION_TOKENS",
     "EpisodeProvenance",
     "EpisodeRunResult",
     "GuardrailHook",
@@ -64,6 +67,7 @@ __all__ = [
     "ToolExecutionResult",
     "ToolExecutor",
     "append_episode_trace",
+    "assert_policy_budget_parity",
     "build_single_turn_messages",
     "build_system_prompt",
     "build_turn_trace",

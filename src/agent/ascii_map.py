@@ -189,7 +189,8 @@ def _wrap_items(
     out = [
         f"{prefix}{line}"
         for item in items
-        for line in (textwrap.wrap(sanitize_display_text(item), width=max(12, width), replace_whitespace=False) or [""])
+        for raw_ln in (sanitize_display_text(item).splitlines() or [""])
+        for line in (textwrap.wrap(raw_ln, width=max(12, width), replace_whitespace=False) or [""])
     ]
     if max_lines is not None and len(out) > max_lines:
         return (

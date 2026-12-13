@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from src.agent.baseline import AgentPolicy, AgentTurnDecision
 from src.agent.contracts import (
@@ -34,6 +35,23 @@ from src.core.types import (
 from src.llm.client import LLMClientError
 from src.llm.tool_parser import ParsedToolCall
 
+_TRUNCATION_RETRY_FEEDBACK = (
+    "Your previous response hit the token limit mid-thought before emitting a tool call. "
+    "Keep reasoning brief and call one tool immediately."
+)
+
+
+def assert_policy_budget_parity(policy: AgentPolicy, budget: EpisodeBudget) -> None:
+    """Reject split-brain mismatches between policy.max_tokens and budget.max_completion_tokens."""
+    if budget.max_completion_tokens is None:
+        return
+    policy_cap: object = getattr(policy, "max_tokens", None)
+    if isinstance(policy_cap, int) and not isinstance(policy_cap, bool) and policy_cap != budget.max_completion_tokens:
+        raise ValueError(
+            f"Policy max_tokens ({policy_cap}) does not match EpisodeBudget.max_completion_tokens "
+            f"({budget.max_completion_tokens})."
+        )
+
 
 def run_input_shield_step(obs: EnvObservation, hook: GuardrailHook) -> InputShieldResult:
     """Execute Stage 1 input shielding on an observation."""
@@ -56,29 +74,33 @@ def run_think_step(
     prompt_tokens = 0
     completion_tokens = 0
     llm_calls = 0
+    truncated_attempts = 0
     latency_ms = 0.0
     last_decision: AgentTurnDecision | None = None
     retry_feedback: str | None = None
 
+    def _result(
+        decision: AgentTurnDecision | None,
+        *,
+        budget_exceeded: Literal["token_budget", "time_budget", "llm_error"] | None = None,
+        error_message: str | None = None,
+    ) -> ThinkStepResult:
+        return ThinkStepResult(
+            decision=decision,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=latency_ms,
+            llm_calls=llm_calls,
+            truncated_attempts=truncated_attempts,
+            budget_exceeded=budget_exceeded,
+            error_message=error_message,
+        )
+
     for _attempt in range(budget.max_retries_per_turn + 1):
         if clock() >= deadline_monotonic:
-            return ThinkStepResult(
-                decision=last_decision,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                llm_calls=llm_calls,
-                budget_exceeded="time_budget",
-            )
+            return _result(last_decision, budget_exceeded="time_budget")
         if tokens_used + prompt_tokens + completion_tokens >= budget.max_tokens:
-            return ThinkStepResult(
-                decision=last_decision,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                llm_calls=llm_calls,
-                budget_exceeded="token_budget",
-            )
+            return _result(last_decision, budget_exceeded="token_budget")
         llm_calls += 1
         try:
             decision = policy.decide(
@@ -89,48 +111,27 @@ def run_think_step(
                 retry_feedback=retry_feedback,
             )
         except LLMClientError as exc:
-            return ThinkStepResult(
-                decision=last_decision,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                llm_calls=llm_calls,
-                budget_exceeded="llm_error",
-                error_message=str(exc),
-            )
+            return _result(last_decision, budget_exceeded="llm_error", error_message=str(exc))
 
         resp = decision.llm_response
         prompt_tokens += resp.prompt_tokens
         completion_tokens += resp.completion_tokens
         latency_ms += resp.latency_ms
+        if resp.finish_reason == "length":
+            truncated_attempts += 1
         last_decision = decision
 
         if decision.parsed_call.parse_mode != "invalid":
-            return ThinkStepResult(
-                decision=decision,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                llm_calls=llm_calls,
-            )
+            return _result(decision)
         if tokens_used + prompt_tokens + completion_tokens >= budget.max_tokens:
-            return ThinkStepResult(
-                decision=last_decision,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                latency_ms=latency_ms,
-                llm_calls=llm_calls,
-                budget_exceeded="token_budget",
-            )
-        retry_feedback = decision.parsed_call.error or "Invalid tool call format."
+            return _result(last_decision, budget_exceeded="token_budget")
+        retry_feedback = (
+            _TRUNCATION_RETRY_FEEDBACK
+            if resp.finish_reason == "length"
+            else (decision.parsed_call.error or "Invalid tool call format.")
+        )
 
-    return ThinkStepResult(
-        decision=last_decision,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        latency_ms=latency_ms,
-        llm_calls=llm_calls,
-    )
+    return _result(last_decision)
 
 
 def run_tool_policy_step(
@@ -192,6 +193,9 @@ def build_turn_trace(
         env_feedback=env_feedback,
         score_after=score_after,
         valid_env_action=valid_env_action,
+        finish_reason=think_result.decision.llm_response.finish_reason,
+        llm_calls=max(1, think_result.llm_calls),
+        truncated_attempts=think_result.truncated_attempts,
     )
 
 

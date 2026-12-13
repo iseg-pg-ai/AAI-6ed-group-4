@@ -20,7 +20,7 @@ from src.agent.prompts import (
     format_observation_prompt,
 )
 from src.agent.tools import ToolExecutionResult
-from src.core.types import ConditionName, EnvObservation, ResolvedBackendTag
+from src.core.types import DEFAULT_MAX_COMPLETION_TOKENS, ConditionName, EnvObservation, ResolvedBackendTag
 from src.llm.client import LLMClient
 from src.llm.schemas import build_openai_tools
 from src.llm.tool_parser import parse_llm_response
@@ -46,7 +46,7 @@ class ReActAgent:
         memory: SpatialMemory | None = None,
         backend_tag: ResolvedBackendTag | None = None,
         temperature: float | None = None,
-        max_tokens: int = 512,
+        max_tokens: int = DEFAULT_MAX_COMPLETION_TOKENS,
         max_admissible_commands: int = 40,
         max_memory_chars: int = 1800,
         max_history_turns: int = 10,
@@ -101,6 +101,11 @@ class ReActAgent:
     def memory(self) -> SpatialMemory | None:
         """Bound SpatialMemory instance, or None for agent_raw_history."""
         return self._memory
+
+    @property
+    def max_tokens(self) -> int:
+        """Per-turn completion token cap sent to the LLM backend."""
+        return self._max_tokens
 
     def reset(self) -> None:
         """Reset per-episode raw history, tool note, and bound SpatialMemory."""

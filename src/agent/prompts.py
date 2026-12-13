@@ -17,7 +17,7 @@ from openai.types.chat import (
 from src.core.types import CONDITION_NAMES, ConditionName, EnvObservation
 from src.llm.schemas import format_tool_schemas_for_prompt
 
-PROMPT_VERSION: Final[str] = "v1.0"
+PROMPT_VERSION: Final[str] = "v1.1"
 BASELINE_TOOL_NAMES: Final[tuple[str, ...]] = ("game_act",)
 AGENT_TOOL_NAMES: Final[tuple[str, ...]] = ("game_act", "update_notes", "file_qa_report", "quit_episode")
 _MAX_RETRY_FEEDBACK_CHARS: Final[int] = 500

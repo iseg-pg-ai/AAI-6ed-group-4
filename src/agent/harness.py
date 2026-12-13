@@ -24,6 +24,7 @@ from src.agent.memory import SpatialMemory
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import (
     append_episode_trace,
+    assert_policy_budget_parity,
     build_turn_trace,
     finalize_episode_trace,
     run_approval_gate_step,
@@ -144,6 +145,7 @@ def run_episode(
     on_step: Callable[[LiveStepEvent], None] | None = None,
 ) -> EpisodeRunResult:
     """Execute one bounded playtest episode and return trace + memory/QA artifacts."""
+    assert_policy_budget_parity(policy, budget)
     if isinstance(policy, ReActAgent) and policy.memory is not None:
         if memory is not None and memory is not policy.memory:
             raise ValueError(

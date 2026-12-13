@@ -8,9 +8,38 @@ Ref: Docs/implementation_plan.md, section 5, WP-00.
 
 from __future__ import annotations
 
+import logging
+import os
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
+
+def try_symlink_or_skip(src: Path, dst: Path) -> None:
+    """Create a symlink from dst -> src, skipping only on unprivileged native Windows hosts."""
+    try:
+        os.symlink(src, dst, target_is_directory=src.is_dir())
+    except OSError as exc:
+        if sys.platform == "win32":
+            pytest.skip(f"Symlink creation requires Windows Developer Mode or admin privileges: {exc}")
+        raise
+
+
+@pytest.fixture(autouse=True)
+def _restore_src_logger() -> Iterator[None]:
+    """Restore logger 'src' handlers and level after any test invoking CLI setup_logging()."""
+    pkg_logger = logging.getLogger("src")
+    orig_handlers = list(pkg_logger.handlers)
+    orig_level = pkg_logger.level
+    orig_propagate = pkg_logger.propagate
+    try:
+        yield
+    finally:
+        pkg_logger.handlers[:] = orig_handlers
+        pkg_logger.setLevel(orig_level)
+        pkg_logger.propagate = orig_propagate
 
 
 @pytest.fixture

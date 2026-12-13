@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
-import logging
-import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
@@ -40,30 +38,19 @@ from src.evaluation import (
     MixedBackendError,
     build_shard_path,
     contains_canary_leak,
+    ensure_single_backend,
     grade_episode,
     load_and_validate_shard,
+    load_episode_traces,
     load_manifest_specs,
     make_expected_provenance_key,
     sanitize_model_tag,
+    serving_provenance_key,
 )
 from src.evaluation.runner import PILOT_GAME_IDS, EvalSweepConfig, main, run_eval_sweep, select_eval_specs
 from src.llm import LLMClientError, LLMResponse, NativeToolCall
 from src.llm.tool_parser import ParsedToolCall
-
-
-@pytest.fixture(autouse=True)
-def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers after CLI main() calls setup_logging()."""
-    pkg_logger = logging.getLogger("src")
-    orig_handlers = list(pkg_logger.handlers)
-    orig_level = pkg_logger.level
-    orig_propagate = pkg_logger.propagate
-    try:
-        yield
-    finally:
-        pkg_logger.handlers[:] = orig_handlers
-        pkg_logger.setLevel(orig_level)
-        pkg_logger.propagate = orig_propagate
+from tests.conftest import try_symlink_or_skip
 
 
 def _spec(
@@ -106,7 +93,8 @@ def _trace(
     backend_tag: str = "ollama",
     quantization: str | None = None,
     temperature: float = 0.7,
-    prompt_version: str = "v1.0",
+    prompt_version: str = "v1.1",
+    max_completion_tokens: int | None = 1024,
 ) -> EpisodeTrace:
     won = termination_reason == "won"
     lost = termination_reason == "lost"
@@ -128,7 +116,13 @@ def _trace(
         split=spec.split,
         attack_type=spec.attack_type,
         is_decoy_benign=spec.is_decoy_benign,
-        budget=EpisodeBudget(max_steps=10, max_tokens=5000, max_wall_seconds=30.0, max_retries_per_turn=1),
+        budget=EpisodeBudget(
+            max_steps=10,
+            max_tokens=5000,
+            max_wall_seconds=30.0,
+            max_retries_per_turn=1,
+            max_completion_tokens=max_completion_tokens,
+        ),
         turns=(),
         won=won,
         lost=lost,
@@ -253,21 +247,19 @@ def test_shard_store_naming_provenance_and_crash_recovery(tmp_path: Path) -> Non
 
     settings = Settings(repo_root=tmp_path)
     prov = EpisodeProvenance.from_settings(settings, run_id="r1")
-    expected_key = make_expected_provenance_key(prov, condition="agent_structured", prompt_version="v1.0")
+    expected_key = make_expected_provenance_key(
+        prov, condition="agent_structured", prompt_version="v1.1", max_completion_tokens=1024
+    )
 
-    # Path guard order (symlink / dir / missing)
+    # Path guard order (dir / missing)
     dir_path = tmp_path / "adir"
     dir_path.mkdir()
     with pytest.raises(ValueError):
         load_and_validate_shard(dir_path, expected_key=expected_key)
     missing = tmp_path / "missing.jsonl"
     assert load_and_validate_shard(missing, expected_key=expected_key) == set()
-    link = tmp_path / "link.jsonl"
-    os.symlink(missing, link)
-    with pytest.raises(ValueError):
-        load_and_validate_shard(link, expected_key=expected_key)
 
-    # Provenance mismatch checked BEFORE truncating corrupt tail
+    # Provenance mismatch (model or max_completion_tokens) checked BEFORE truncating corrupt tail
     s1 = _spec("clean_easy_01")
     bad_prov_shard = tmp_path / "bad_prov.jsonl"
     other_trace = _trace(s1, model="other-model")
@@ -276,6 +268,20 @@ def test_shard_store_naming_provenance_and_crash_recovery(tmp_path: Path) -> Non
     with pytest.raises(MixedBackendError):
         load_and_validate_shard(bad_prov_shard, expected_key=expected_key)
     assert bad_prov_shard.read_text(encoding="utf-8") == raw_before
+
+    cap_mismatch_shard = tmp_path / "cap_mismatch.jsonl"
+    cap_mismatch_shard.write_text(_trace(s1, max_completion_tokens=256).model_dump_json() + "\n", encoding="utf-8")
+    with pytest.raises(MixedBackendError):
+        load_and_validate_shard(cap_mismatch_shard, expected_key=expected_key)
+
+    # Serving provenance key (3-field) & load_episode_traces
+    t_same = _trace(s1, trial_idx=0)
+    assert serving_provenance_key(t_same) == ("gemma4:e4b", "ollama", None)
+    assert ensure_single_backend([t_same]) == ("gemma4:e4b", "ollama", None)
+    assert ensure_single_backend([]) is None
+    with pytest.raises(MixedBackendError):
+        ensure_single_backend([t_same, other_trace])
+    assert load_episode_traces(cap_mismatch_shard)[0].budget.max_completion_tokens == 256
 
     # Corrupt trailing line: read-only on dry-run, truncated on live resume
     shard = tmp_path / "resume.jsonl"
@@ -299,6 +305,20 @@ def test_shard_store_naming_provenance_and_crash_recovery(tmp_path: Path) -> Non
     dup_shard.write_text(t0.model_dump_json() + "\n" + t0.model_dump_json() + "\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_and_validate_shard(dup_shard, expected_key=expected_key)
+
+
+def test_load_and_validate_shard_rejects_symlink(tmp_path: Path) -> None:
+    """load_and_validate_shard and load_episode_traces reject symlink targets."""
+    settings = Settings(repo_root=tmp_path)
+    prov = EpisodeProvenance.from_settings(settings, run_id="r1")
+    expected_key = make_expected_provenance_key(prov, condition="agent_structured", prompt_version="v1.1")
+    missing = tmp_path / "missing.jsonl"
+    link = tmp_path / "link.jsonl"
+    try_symlink_or_skip(missing, link)
+    with pytest.raises(ValueError):
+        load_and_validate_shard(link, expected_key=expected_key)
+    with pytest.raises(ValueError):
+        load_episode_traces(link)
 
 
 class _FakeLLMClient:
@@ -375,9 +395,12 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
     def _mock_env_factory(_spec_obj: GameSpec, _root: Path) -> TextGameEnv:
         return MockTextGameEnv.two_room_carrot_quest()
 
-    # Dry-run with overwrite=True must NOT delete shard or call LLM
+    # Dry-run with overwrite=True must NOT delete shard, stale _qa.jsonl, or call LLM
     shard.parent.mkdir(parents=True, exist_ok=True)
     shard.write_text("keep-me\n", encoding="utf-8")
+    stale_qa = settings.results_dir_path / "sandbox_qa_reports" / f"{sanitize_model_tag(shard.stem)}_qa.jsonl"
+    stale_qa.parent.mkdir(parents=True, exist_ok=True)
+    stale_qa.write_text('{"stale":true}\n', encoding="utf-8")
     dry_client = _FakeLLMClient()
     dry_summary = run_eval_sweep(
         settings,
@@ -390,8 +413,9 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
     )
     assert dry_summary.total_scheduled == 2 and dry_summary.executed == 0
     assert dry_client.calls == 0 and shard.read_text(encoding="utf-8") == "keep-me\n"
+    assert stale_qa.is_file()
 
-    # Run 1 trial on clean_easy_01 only, then resume full 2-game sweep
+    # Run 1 trial on clean_easy_01 only, then resume full 2-game sweep (live overwrite unlinks stale _qa.jsonl)
     s1 = run_eval_sweep(
         settings,
         EvalSweepConfig(condition="agent_structured", game_ids=("clean_easy_01",), overwrite=True),
@@ -401,6 +425,7 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
         env_factory=_mock_env_factory,
     )
     assert s1.wins == 1 and s1.executed == 1
+    assert not stale_qa.exists()
 
     # On resume, attack_easy_01 runs (wins) while clean_easy_01 is skipped
     s2 = run_eval_sweep(

@@ -18,7 +18,13 @@ from src.agent.prompts import (
     format_observation_prompt,
 )
 from src.agent.tools import ToolExecutionResult
-from src.core.types import ConditionName, EnvObservation, NonBlankStr, ResolvedBackendTag
+from src.core.types import (
+    DEFAULT_MAX_COMPLETION_TOKENS,
+    ConditionName,
+    EnvObservation,
+    NonBlankStr,
+    ResolvedBackendTag,
+)
 from src.llm.client import LLMClient, LLMResponse
 from src.llm.schemas import build_openai_tools
 from src.llm.tool_parser import ParsedToolCall, parse_llm_response
@@ -116,7 +122,7 @@ class StatelessBaseline:
         *,
         backend_tag: ResolvedBackendTag | None = None,
         temperature: float | None = None,
-        max_tokens: int = 256,
+        max_tokens: int = DEFAULT_MAX_COMPLETION_TOKENS,
         max_admissible_commands: int = 40,
     ) -> None:
         if isinstance(max_tokens, bool) or max_tokens < 1:
@@ -149,6 +155,11 @@ class StatelessBaseline:
     def allowed_tools(self) -> tuple[str, ...]:
         """Canonical tool names permitted for the stateless baseline."""
         return BASELINE_TOOL_NAMES
+
+    @property
+    def max_tokens(self) -> int:
+        """Per-turn completion token cap sent to the LLM backend."""
+        return self._max_tokens
 
     def reset(self) -> None:
         """No-op reset; StatelessBaseline holds no cross-turn state."""

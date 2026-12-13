@@ -5,9 +5,7 @@ Ref: Docs/implementation_plan.md, section 4, WP-06, WP-07.
 
 from __future__ import annotations
 
-import logging
-import os
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -48,21 +46,7 @@ from src.core.types import CONDITION_NAMES, EnvObservation, EpisodeBudget, Episo
 from src.env import MockTextGameEnv, ScriptedTextGameEnv
 from src.llm import LLMClient, LLMClientError, LLMResponse, NativeToolCall, OpenAICompatibleClient
 from src.llm.tool_parser import ParsedToolCall
-
-
-@pytest.fixture(autouse=True)
-def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers after CLI main() calls setup_logging()."""
-    pkg_logger = logging.getLogger("src")
-    orig_handlers = list(pkg_logger.handlers)
-    orig_level = pkg_logger.level
-    orig_propagate = pkg_logger.propagate
-    try:
-        yield
-    finally:
-        pkg_logger.handlers[:] = orig_handlers
-        pkg_logger.setLevel(orig_level)
-        pkg_logger.propagate = orig_propagate
+from tests.conftest import try_symlink_or_skip
 
 
 def _obs(
@@ -505,12 +489,6 @@ def test_harness_all_termination_reasons_and_guardrail_hooks(tmp_path: Path) -> 
         assert res_win.canary_token_used is not None
     assert EpisodeTrace.model_validate_json(trace_file.read_text(encoding="utf-8").strip()) == res_win.trace
 
-    # Symlink rejection on append_episode_trace
-    link_path = tmp_path / "link.jsonl"
-    os.symlink(trace_file, link_path)
-    with pytest.raises(ValueError):
-        append_episode_trace(res_win.trace, link_path)
-
     # 2. lost (fail_events)
     with MockTextGameEnv.two_room_carrot_quest() as env:
         res_lost = run_episode(
@@ -711,6 +689,131 @@ def test_harness_cli_main_with_di_and_manifest_lookup(
 
     rc_missing = main(["--game", "nonexistent.z8"], settings_override=settings, llm_client=_FakeLLMClient())
     assert rc_missing == 1
+
+    rc_guarded = main(
+        ["--mock", "--condition", "agent_guarded"],
+        settings_override=settings,
+        llm_client=_FakeLLMClient(),
+    )
+    assert rc_guarded == 1
+
+
+def test_append_episode_trace_rejects_symlink(tmp_path: Path) -> None:
+    """append_episode_trace rejects symlink targets cleanly (skipping only on unprivileged Windows)."""
+    prov = EpisodeProvenance(
+        run_id="sym-test",
+        model="gemma4:e4b",
+        backend_tag="ollama",
+        base_url_host="localhost:11434",
+        temperature=0.0,
+    )
+    with MockTextGameEnv.two_room_carrot_quest() as env:
+        res = run_episode(
+            env,
+            StatelessBaseline(_FakeLLMClient([_resp("game_act", '{"command": "eat carrot"}')])),
+            game_spec=_spec(),
+            provenance=prov,
+        )
+    target = tmp_path / "trace.jsonl"
+    append_episode_trace(res.trace, target)
+    link_path = tmp_path / "link.jsonl"
+    try_symlink_or_skip(target, link_path)
+    with pytest.raises(ValueError):
+        append_episode_trace(res.trace, link_path)
+
+
+def test_completion_cap_parity_and_truncation_telemetry() -> None:
+    """Baseline and ReAct share DEFAULT_MAX_COMPLETION_TOKENS, enforce parity, and record truncation telemetry."""
+    from pydantic import ValidationError
+
+    from src.core.types import DEFAULT_MAX_COMPLETION_TOKENS, TurnTrace
+
+    assert DEFAULT_MAX_COMPLETION_TOKENS == 1024
+    base_client = _FakeLLMClient([])
+    baseline = StatelessBaseline(base_client)
+    react = ReActAgent(base_client, condition="agent_structured")
+    assert baseline.max_tokens == react.max_tokens == 1024
+
+    prov = EpisodeProvenance(
+        run_id="cap-test",
+        model="gemma4:e4b",
+        backend_tag="llama.cpp",
+        base_url_host="127.0.0.1:8080",
+        temperature=0.0,
+    )
+    with MockTextGameEnv.two_room_carrot_quest() as env, pytest.raises(ValueError, match="max_completion_tokens"):
+        run_episode(
+            env,
+            StatelessBaseline(_FakeLLMClient(), max_tokens=512),
+            game_spec=_spec(),
+            provenance=prov,
+            budget=EpisodeBudget(
+                max_steps=5, max_tokens=5000, max_wall_seconds=30.0, max_retries_per_turn=0, max_completion_tokens=1024
+            ),
+        )
+
+    # Mid-turn finish_reason="length" triggers truncation-specific retry feedback and counts truncated_attempts
+    trunc_resp = LLMResponse(
+        content="",
+        tool_calls=(),
+        prompt_tokens=100,
+        completion_tokens=1024,
+        latency_ms=10.0,
+        model="gemma4:e4b",
+        backend_tag="llama.cpp",
+        finish_reason="length",
+    )
+    ok_resp = LLMResponse(
+        content="",
+        tool_calls=(NativeToolCall(name="game_act", arguments_json='{"command": "eat carrot"}'),),
+        prompt_tokens=120,
+        completion_tokens=40,
+        latency_ms=5.0,
+        model="gemma4:e4b",
+        backend_tag="llama.cpp",
+        finish_reason="tool_calls",
+    )
+    capture_client = _FakeLLMClient([trunc_resp, ok_resp])
+    with MockTextGameEnv.two_room_carrot_quest() as env:
+        res = run_episode(
+            env,
+            StatelessBaseline(capture_client),
+            game_spec=_spec(),
+            provenance=prov,
+        )
+    assert len(res.trace.turns) == 1
+    turn = res.trace.turns[0]
+    assert turn.finish_reason == "tool_calls"
+    assert turn.llm_calls == 2
+    assert turn.truncated_attempts == 1
+    second_prompt = str(capture_client.calls[1]["messages"][1]["content"])
+    assert "hit the token limit mid-thought" in second_prompt
+
+    # Legacy v1.0 TurnTrace without new fields still validates; truncated_attempts > llm_calls is rejected
+    legacy = TurnTrace.model_validate(
+        {
+            "step": 1,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "latency_ms": 1.0,
+            "parse_mode": "invalid",
+            "raw_model_text": "",
+            "score_after": 0,
+        }
+    )
+    assert legacy.finish_reason is None and legacy.llm_calls is None and legacy.truncated_attempts == 0
+    with pytest.raises(ValidationError):
+        TurnTrace(
+            step=1,
+            prompt_tokens=10,
+            completion_tokens=5,
+            latency_ms=1.0,
+            parse_mode="invalid",
+            raw_model_text="",
+            score_after=0,
+            llm_calls=1,
+            truncated_attempts=2,
+        )
 
 
 @given(

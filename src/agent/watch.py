@@ -20,7 +20,7 @@ from types import TracebackType
 from typing import Final, Self, TextIO
 
 from src.agent.ascii_map import SweepProgress, TuiMode, render_dashboard, sanitize_display_text
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, LiveStepEvent
+from src.agent.contracts import DEFAULT_EPISODE_BUDGET, DEFAULT_MAX_COMPLETION_TOKENS, LiveStepEvent
 from src.core.types import CONDITION_NAMES, HARNESS_KINDS, ConditionName, GameSpec
 from src.env.topology import WorldTopology
 
@@ -274,6 +274,7 @@ def build_eval_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--game-ids", nargs="+", default=())
     parser.add_argument("--max-steps", type=int, default=DEFAULT_EPISODE_BUDGET.max_steps)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_EPISODE_BUDGET.max_tokens)
+    parser.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
     parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
     parser.add_argument("--temperature", type=float, default=None)
     parser.add_argument("--out", type=Path, default=None, help="Override JSONL shard output path.")

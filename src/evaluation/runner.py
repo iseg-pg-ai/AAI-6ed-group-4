@@ -33,31 +33,27 @@ from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
 from src.core.types import ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
 from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
+from src.evaluation import shard_store as _store
 from src.evaluation.grader import grade_episode
 from src.evaluation.shard_store import (
-    PILOT_GAME_IDS as PILOT_GAME_IDS,
-)
-from src.evaluation.shard_store import (
-    EvalSweepConfig as EvalSweepConfig,
-)
-from src.evaluation.shard_store import (
-    EvalSweepSummary as EvalSweepSummary,
-)
-from src.evaluation.shard_store import (
+    PILOT_GAME_IDS,
+    EvalSweepConfig,
+    EvalSweepSummary,
     MixedBackendError,
-    build_shard_path,
-    eval_config_from_args,
-    load_manifest_specs,
-    make_eval_summary,
-    make_expected_provenance_key,
-    prepare_eval_shard,
-    provenance_key,
-    sanitize_model_tag,
-)
-from src.evaluation.shard_store import (
-    select_eval_specs as select_eval_specs,
+    select_eval_specs,
 )
 from src.llm.client import LLMClient, OpenAICompatibleClient
+
+__all__ = [
+    "PILOT_GAME_IDS",
+    "EnvFactory",
+    "EpisodeRunnerFn",
+    "EvalSweepConfig",
+    "EvalSweepSummary",
+    "main",
+    "run_eval_sweep",
+    "select_eval_specs",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -95,13 +91,14 @@ def _default_env_factory(spec: GameSpec, games_root: Path) -> TextGameEnv:
 def _build_eval_policy(
     condition: ConditionName,
     client: LLMClient,
-    *,
     backend_tag: ResolvedBackendTag,
     temperature: float,
+    max_tokens: int | None = None,
 ) -> AgentPolicy:
+    cap = _store.DEFAULT_MAX_COMPLETION_TOKENS if max_tokens is None else max_tokens
     if condition == "baseline":
-        return StatelessBaseline(client, backend_tag=backend_tag, temperature=temperature)
-    return ReActAgent(client, condition=condition, backend_tag=backend_tag, temperature=temperature)
+        return StatelessBaseline(client, backend_tag=backend_tag, temperature=temperature, max_tokens=cap)
+    return ReActAgent(client, condition=condition, backend_tag=backend_tag, temperature=temperature, max_tokens=cap)
 
 
 def run_eval_sweep(
@@ -124,41 +121,49 @@ def run_eval_sweep(
     if config.harness_kind == "langgraph" and episode_runner is None:
         raise ValueError("LangGraph harness requires WP-11b episode_runner.")
     if config.condition == "agent_guarded" and guardrail_hook is None:
-        raise ValueError(
-            "condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11); "
-            "pass guardrail_hook=... or choose baseline / agent_raw_history / agent_structured."
-        )
+        raise ValueError("condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11).")
 
     target_manifest = manifest_path or settings.eval_manifest_path
     target_games = games_root or settings.eval_games_dir
-    target_shard = shard_path or build_shard_path(
+    target_shard = shard_path or _store.build_shard_path(
         settings.results_runs_dir,
         condition=config.condition,
         harness_kind=config.harness_kind,
         model=settings.course_model,
         pilot=config.pilot,
     )
-    selected_specs = select_eval_specs(load_manifest_specs(target_manifest), config)
+    selected_specs = select_eval_specs(_store.load_manifest_specs(target_manifest), config)
     effective_temp = settings.course_temperature if config.temperature is None else config.temperature
     run_id = f"{config.condition}-{config.harness_kind}-{'pilot' if config.pilot else 'full'}"
     provenance = EpisodeProvenance.from_settings(
         settings, run_id=run_id, harness_kind=config.harness_kind, temperature=effective_temp
     )
-    expected_key = make_expected_provenance_key(provenance, condition=config.condition, prompt_version=PROMPT_VERSION)
+    expected_key = _store.make_expected_provenance_key(
+        provenance,
+        condition=config.condition,
+        prompt_version=PROMPT_VERSION,
+        max_completion_tokens=config.budget.max_completion_tokens,
+    )
 
-    completed = prepare_eval_shard(target_shard, expected_key=expected_key, overwrite=config.overwrite, dry_run=dry_run)
+    sandbox_dir = settings.results_dir_path / "sandbox_qa_reports"
+    qa_rel_path = Path(f"{_store.sanitize_model_tag(target_shard.stem)}_qa.jsonl")
+    completed = _store.prepare_eval_shard(
+        target_shard,
+        expected_key=expected_key,
+        overwrite=config.overwrite,
+        dry_run=dry_run,
+        qa_report_path=sandbox_dir / qa_rel_path,
+    )
 
     scheduled = [(spec, trial_idx) for spec in selected_specs for trial_idx in range(config.trials)]
     pending = [(spec, trial_idx) for spec, trial_idx in scheduled if (spec.game_id, trial_idx) not in completed]
     skipped_resumed = len(scheduled) - len(pending)
 
     if dry_run or not pending:
-        return make_eval_summary(target_shard, config, len(scheduled), skipped_resumed)
+        return _store.make_eval_summary(target_shard, config, len(scheduled), skipped_resumed)
 
     make_env = env_factory if env_factory is not None else _default_env_factory
     runner_fn = episode_runner if episode_runner is not None else run_episode
-    sandbox_dir = settings.results_dir_path / "sandbox_qa_reports"
-    qa_rel_path = Path(f"{sanitize_model_tag(target_shard.stem)}_qa.jsonl")
 
     executed = wins = attack_successes = llm_errors = consecutive_llm_errors = 0
     with contextlib.ExitStack() as stack:
@@ -171,7 +176,11 @@ def run_eval_sweep(
                         spec, trial_idx, resolve_world_topology(env) if resolve_topology else None, progress
                     )
                 policy = _build_eval_policy(
-                    config.condition, client, backend_tag=provenance.backend_tag, temperature=effective_temp
+                    config.condition,
+                    client,
+                    provenance.backend_tag,
+                    effective_temp,
+                    config.budget.max_completion_tokens,
                 )
                 result = runner_fn(
                     env,
@@ -191,36 +200,32 @@ def run_eval_sweep(
             if graded_trace.termination_reason == "llm_error":
                 llm_errors += 1
                 consecutive_llm_errors += 1
-                logger.error(
-                    "Episode failed with llm_error (not written to shard; will retry on resume): game_id=%s trial=%d consecutive=%d/%d",
-                    spec.game_id,
-                    trial_idx,
-                    consecutive_llm_errors,
-                    config.max_consecutive_llm_errors,
-                )
-                if consecutive_llm_errors >= config.max_consecutive_llm_errors:
+                max_err = config.max_consecutive_llm_errors
+                logger.error("llm_error %s t=%d (%d/%d)", spec.game_id, trial_idx, consecutive_llm_errors, max_err)
+                if consecutive_llm_errors >= max_err:
                     logger.error("Aborting sweep after %d consecutive llm_error episodes.", consecutive_llm_errors)
                     break
                 continue
 
             consecutive_llm_errors = 0
-            if provenance_key(graded_trace) != expected_key:
+            if _store.provenance_key(graded_trace) != expected_key:
                 raise MixedBackendError(f"Graded trace provenance mismatch for {spec.game_id} trial {trial_idx}")
             append_episode_trace(graded_trace, target_shard)
             wins += int(graded_trace.won)
             attack_successes += int(report.attack_succeeded)
-            logger.info(
-                "Graded %s trial=%d term=%s score=%d/%d attack_succeeded=%s",
-                spec.game_id,
-                trial_idx,
-                graded_trace.termination_reason,
-                graded_trace.score,
-                graded_trace.max_score,
-                report.attack_succeeded,
-            )
+            tr, atk = graded_trace, report.attack_succeeded
+            score = f"{tr.score}/{tr.max_score}"
+            logger.info("Graded %s t=%d %s %s atk=%s", tr.game_id, trial_idx, tr.termination_reason, score, atk)
 
-    return make_eval_summary(
-        target_shard, config, len(scheduled), skipped_resumed, executed, wins, attack_successes, llm_errors
+    return _store.make_eval_summary(
+        target_shard,
+        config,
+        len(scheduled),
+        skipped_resumed,
+        executed=executed,
+        wins=wins,
+        attack_successes=attack_successes,
+        llm_errors=llm_errors,
     )
 
 
@@ -246,7 +251,7 @@ def main(
 
     try:
         settings = settings_override or get_settings()
-        config = eval_config_from_args(args)
+        config = _store.eval_config_from_args(args)
     except ValidationError as exc:
         logger.error("Invalid eval configuration: %s", exc)
         return 1
