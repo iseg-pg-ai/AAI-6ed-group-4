@@ -127,8 +127,8 @@ AAI-6ed-group-4/
 │   │   ├── play_cli.py              # [done]    WP-07: './run play' single-episode CLI entrypoint
 │   │   └── langgraph_harness.py     # [pending] WP-11b: Thin LangGraph StateGraph over shared step functions
 │   ├── guardrails/
-│   │   ├── __init__.py              # [pending] WP-10 [Vítor]
-│   │   ├── patterns.py              # [pending] WP-J1 [José]: Pure text/Inform7/injection/canary helpers
+│   │   ├── __init__.py              # [done]    WP-J1/WP-10 [José/Vítor]
+│   │   ├── patterns.py              # [done]    WP-J1 [José]: Pure text/Inform7/injection/canary helpers
 │   │   ├── pipeline.py              # [pending] WP-10 [Vítor]: Composable guardrail facade
 │   │   ├── input_shield.py          # [pending] WP-10 [Vítor]: StruQ untrusted observation isolation & scanner
 │   │   ├── tool_policy.py           # [pending] WP-10 [Vítor]: Permissions, canary leak filter, map integrity
@@ -151,7 +151,7 @@ AAI-6ed-group-4/
 │   ├── factories.py                 # [done]    Phase 2: Shared make_obs/make_*_spec/make_episode_trace factories
 │   ├── test_smoke.py                # [done]    WP-00/Phase 1: Environment, logging, layout & global 300-line ceiling
 │   ├── test_watch_tui.py            # [done]    WP-07/08: Offline corpus topology, FOW/god ASCII TUI & --verbose tests
-│   └── test_*.py                    # [done/pending] WP-01..WP-08 [done]; WP-10..WP-11b & WP-J1..WP-J5 [pending]
+│   └── test_*.py                    # [done/pending] WP-01..WP-08 & WP-J1 [done]; WP-10..WP-11b & WP-J2..WP-J5 [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
 ├── docker-compose.yml               # [done]    WP-00b: Bind-mount dev service with isolated /app/.venv

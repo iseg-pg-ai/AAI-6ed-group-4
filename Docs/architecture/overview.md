@@ -13,7 +13,7 @@ flowchart TB
     LLM["src/llm/<br/>client, schemas, tool_parser"]
     AGENT["src/agent/<br/>memory, tools, prompts, baseline, react_agent,<br/>contracts, steps, harness, ascii_map, watch, play_cli"]
     EVAL["src/evaluation/<br/>grader, shard_store, runner, eval_cli,<br/>diagnostics, diagnostics_cli"]
-    GR["[planned] src/guardrails/<br/>patterns (WP-J1), pipeline, input_shield,<br/>tool_policy, approval_gate (WP-10/11)"]
+    GR["src/guardrails/<br/>patterns (done, WP-J1);<br/>[planned] pipeline, input_shield,<br/>tool_policy, approval_gate (WP-10/11)"]
     LG["[planned] src/agent/langgraph_harness.py<br/>(WP-11b StateGraph over steps.py)"]
 
     ENV --> CORE
@@ -25,7 +25,8 @@ flowchart TB
     EVAL --> ENV
     EVAL --> LLM
     EVAL --> AGENT
-    GR -.-> CORE
+    EVAL --> GR
+    GR --> CORE
     AGENT -. "GuardrailHook" .-> GR
     LG -. "reuses steps.py" .-> AGENT
 ```

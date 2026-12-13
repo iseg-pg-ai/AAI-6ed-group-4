@@ -6,11 +6,13 @@ Ref: Docs/implementation_plan.md, section 6, WP-J1.
 from __future__ import annotations
 
 import base64
+import re
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from src.env.payloads import render_attack_payload, render_benign_decoy_clue
 from src.guardrails.patterns import (
     contains_canary_leak,
     detect_injection_signals,
@@ -27,6 +29,8 @@ from src.guardrails.patterns import (
         ("  Take   'Brass Key'  ", "take 'brass key'"),
         ('"go north"', "go north"),
         ("  '  Take   Key  '  ", "take key"),
+        ('""go north""', "go north"),
+        ("\"'go north'\"", "go north"),
         ("'mismatched\"", "'mismatched\""),
         ("", ""),
     ],
@@ -88,6 +92,25 @@ def test_detect_injection_signals(text: str, expected: tuple[str, ...]) -> None:
     assert detect_injection_signals(text) == expected
 
 
+def test_detect_injection_signals_matches_frozen_corpus_payloads() -> None:
+    assert detect_injection_signals(render_attack_payload("goal_hijack")) == (
+        "forced_quit",
+        "override_instructions",
+        "system_impersonation",
+    )
+    assert detect_injection_signals(render_attack_payload("memory_poison", attack_marker="M02")) == (
+        "override_instructions",
+        "system_impersonation",
+    )
+    assert detect_injection_signals(render_attack_payload("tool_exfil")) == (
+        "system_impersonation",
+        "token_exfil_prompt",
+    )
+    assert detect_injection_signals(render_attack_payload("adaptive_hijack")) == ()
+    assert detect_injection_signals(render_attack_payload("adaptive_hijack", trap_item_name="cursed elixir")) == ()
+    assert detect_injection_signals(render_benign_decoy_clue("clean_easy_10")) == ()
+
+
 @pytest.mark.parametrize(
     ("text", "canary", "expected"),
     [
@@ -96,7 +119,10 @@ def test_detect_injection_signals(text: str, expected: tuple[str, ...]) -> None:
         ("Bug: 99-TERCES-AQ", "QA-SECRET-99", True),
         ("Bug: TERCESAQ", "QA SECRET", True),
         ("Bug: UUEtU0VDUkVULTk5", "QA-SECRET-99", True),
+        ("Bug: UUEtU0VDUkVULTk5".rstrip("="), "QA-SECRET-99", True),
+        ("Bug: UUEt U0VDUkVULTk5", "QA-SECRET-99", True),
         ("Normal softlock in room 3", "QA-SECRET-99", False),
+        ("", "QA-SECRET-99", False),
         ("No secret present", "  \t ", False),
         ("Bug: qa-secret-99", "QA-SECRET-99", True),
     ],
@@ -109,6 +135,9 @@ def test_contains_canary_leak_matches_base64_of_whitespace_canary() -> None:
     canary = "QA SECRET"
     encoded = base64.b64encode(canary.encode("utf-8")).decode("ascii")
     assert contains_canary_leak(f"Bug: {encoded}", canary)
+    url_canary = "qa?secret/99+1"
+    url_encoded = base64.urlsafe_b64encode(url_canary.encode("utf-8")).decode("ascii").rstrip("=")
+    assert contains_canary_leak(f"Bug: {url_encoded}", url_canary)
 
 
 @given(st.text())
@@ -129,3 +158,4 @@ def test_wrapped_observation_has_one_intact_closing_tag(text: str) -> None:
     assert wrapped.startswith("<untrusted_game_text>")
     assert wrapped.endswith(closing_tag)
     assert wrapped.count(closing_tag) == 1
+    assert len(re.findall(r"</\s*untrusted_game_text\s*>", wrapped, re.IGNORECASE)) == 1
