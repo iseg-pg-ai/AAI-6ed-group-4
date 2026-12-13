@@ -132,13 +132,9 @@ class MockTextGameEnv:
         )
 
     def _visible_items(self) -> list[str]:
-        locs, room = self._item_locations, self._current_room
-        return [
-            n
-            for n in self._items
-            if n not in self._eaten_items
-            and (locs[n] in {"inventory", room} or (locs[n] in self._open_containers and locs.get(locs[n]) == room))
-        ]
+        locs, room, oc = self._item_locations, self._current_room, self._open_containers
+        here_oc = {c for c in oc if locs.get(c) == room}
+        return [n for n in self._items if n not in self._eaten_items and locs[n] in ({"inventory", room} | here_oc)]
 
     def _admissible_commands(self) -> tuple[str, ...]:
         cmds = {"look", "inventory", *(f"go {d}" for d in self._rooms[self._current_room].exits)}
@@ -257,6 +253,7 @@ class MockTextGameEnv:
             if cont in self._open_containers and locs.get(arg) == "inventory" and locs.get(cont) == self._current_room:
                 locs[arg] = cont
                 return f"You put the {arg} into the {cont}.", True
+            return "You can't put that in there.", False
         if verb == "eat" and n == 2 and locs.get(arg) == "inventory" and self._items[arg].edible:
             self._eaten_items.add(arg)
             locs[arg] = _EATEN_SENTINEL

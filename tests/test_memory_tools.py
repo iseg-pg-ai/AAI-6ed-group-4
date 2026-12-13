@@ -181,6 +181,8 @@ def test_sandbox_path_rejects_symlinks(tmp_path: Path) -> None:
     try_symlink_or_skip(tmp_path, dir_link)
     with pytest.raises(ValueError):
         resolve_sandboxed_jsonl_path(Path("dir_link/qa.jsonl"), sandbox)
+    with pytest.raises(ValueError):
+        resolve_sandboxed_jsonl_path(dir_link / "qa.jsonl", sandbox)
 
 
 def test_tool_executor_with_mock_and_scripted_envs(tmp_path: Path) -> None:

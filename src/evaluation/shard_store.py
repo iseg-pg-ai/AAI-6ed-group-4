@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Any, Final, Literal, Self, cast
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from src.agent.contracts import DEFAULT_EPISODE_BUDGET, DEFAULT_MAX_COMPLETION_TOKENS, EpisodeProvenance
+from src.core.io import check_unsandboxed_path, open_nofollow_rb, truncate_file_nofollow
 from src.core.types import ConditionName, EpisodeBudget, EpisodeTrace, GameSpec, HarnessKind, NonBlankStr
 
 logger = logging.getLogger(__name__)
@@ -162,18 +162,9 @@ def ensure_single_backend(traces: Sequence[EpisodeTrace]) -> ServingProvenanceKe
     return next(iter(keys)) if keys else None
 
 
-def _check_regular_path(path: Path, label: str = "shard_path") -> None:
-    if not str(path).strip():
-        raise ValueError(f"{label} must not be blank.")
-    if path.is_symlink():
-        raise ValueError(f"Symlink target rejected for {label}: {path}")
-    if path.is_dir():
-        raise ValueError(f"{label} must be a file, not a directory: {path}")
-
-
 def _read_non_blank_lines(shard_path: Path) -> list[tuple[int, bytes]]:
     lines: list[tuple[int, bytes]] = []
-    with shard_path.open("rb") as handle:
+    with open_nofollow_rb(shard_path, label="shard_path") as handle:
         offset = 0
         while raw_line := handle.readline():
             if raw_line.strip():
@@ -184,7 +175,7 @@ def _read_non_blank_lines(shard_path: Path) -> list[tuple[int, bytes]]:
 
 def load_episode_traces(shard_path: Path) -> list[EpisodeTrace]:
     """Read all non-blank JSONL EpisodeTrace records from shard_path strictly."""
-    _check_regular_path(shard_path)
+    check_unsandboxed_path(shard_path, label="shard_path")
     if not shard_path.is_file():
         raise FileNotFoundError(f"Trace shard not found: {shard_path}")
     traces: list[EpisodeTrace] = []
@@ -200,7 +191,7 @@ def load_and_validate_shard(
     shard_path: Path, *, expected_key: ProvenanceKey, truncate_corrupt_tail: bool = True
 ) -> set[tuple[str, int]]:
     """Validate an existing JSONL shard in binary mode and return completed (game_id, trial_idx) keys."""
-    _check_regular_path(shard_path)
+    check_unsandboxed_path(shard_path, label="shard_path")
     if not shard_path.exists():
         return set()
     if not shard_path.is_file():
@@ -229,9 +220,7 @@ def load_and_validate_shard(
     if tail_truncate_offset is not None:
         logger.warning("Ignoring corrupt trailing JSONL line at byte %d in %s", tail_truncate_offset, shard_path)
         if truncate_corrupt_tail:
-            fd = os.open(shard_path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
-            with os.fdopen(fd, "r+b") as handle:
-                handle.truncate(tail_truncate_offset)
+            truncate_file_nofollow(shard_path, tail_truncate_offset, label="shard_path")
     return completed
 
 
@@ -246,36 +235,13 @@ def prepare_eval_shard(
     """Reset or resume target_shard (and optional sandbox QA log on overwrite) and return completed keys."""
     if overwrite:
         if not dry_run:
-            _check_regular_path(target_shard)
+            check_unsandboxed_path(target_shard, label="shard_path")
             target_shard.unlink(missing_ok=True)
             if qa_report_path is not None:
-                _check_regular_path(qa_report_path, label="qa_report_path")
+                check_unsandboxed_path(qa_report_path, label="qa_report_path")
                 qa_report_path.unlink(missing_ok=True)
         return set()
     return load_and_validate_shard(target_shard, expected_key=expected_key, truncate_corrupt_tail=not dry_run)
-
-
-def eval_config_from_args(args: Any) -> EvalSweepConfig:
-    """Build a validated EvalSweepConfig from parsed './run eval' CLI arguments."""
-    budget = EpisodeBudget(
-        max_steps=args.max_steps,
-        max_tokens=args.max_tokens,
-        max_wall_seconds=args.max_wall_seconds,
-        max_retries_per_turn=DEFAULT_EPISODE_BUDGET.max_retries_per_turn,
-        max_completion_tokens=getattr(args, "max_completion_tokens", DEFAULT_MAX_COMPLETION_TOKENS),
-    )
-    return EvalSweepConfig(
-        condition=args.condition,
-        harness_kind=args.harness,
-        trials=args.trials,
-        pilot=bool(args.pilot),
-        split=args.split,
-        tier=args.tier,
-        game_ids=tuple(args.game_ids),
-        budget=budget,
-        temperature=args.temperature,
-        overwrite=bool(args.overwrite),
-    )
 
 
 def make_eval_summary(

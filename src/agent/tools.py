@@ -5,7 +5,6 @@ Ref: Docs/implementation_plan.md, section 4, WP-05.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +13,8 @@ from typing import Any, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.agent.memory import SpatialMemory
+from src.core.io import append_jsonl_line
+from src.core.io import resolve_sandboxed_jsonl_path as _resolve_sandboxed_jsonl_path
 from src.core.types import (
     AwareDatetime,
     EnvObservation,
@@ -64,38 +65,7 @@ class ToolExecutionResult(BaseModel):
 
 def resolve_sandboxed_jsonl_path(qa_report_path: Path, sandbox_dir: Path | None) -> Path:
     """Resolve qa_report_path with pre-resolve symlink checks and optional sandbox containment."""
-    if not str(qa_report_path).strip():
-        raise ValueError("qa_report_path must not be blank.")
-    if qa_report_path.is_symlink():
-        raise ValueError(f"Symlink target rejected for QA report path: {qa_report_path}")
-
-    if sandbox_dir is None:
-        resolved = qa_report_path.resolve(strict=False)
-        if resolved.is_dir():
-            raise ValueError(f"QA report path must be a file, not a directory: {resolved}")
-        return resolved
-
-    sandbox_root = sandbox_dir.resolve(strict=False)
-    if sandbox_root.exists() and not sandbox_root.is_dir():
-        raise ValueError(f"sandbox_dir must be a directory: {sandbox_root}")
-
-    anchored = qa_report_path if qa_report_path.is_absolute() else (sandbox_root / qa_report_path)
-    if anchored.is_symlink():
-        raise ValueError(f"Symlink target rejected for QA report path: {anchored}")
-
-    if not qa_report_path.is_absolute():
-        cursor = sandbox_root
-        for part in qa_report_path.parts:
-            cursor = cursor / part
-            if cursor.is_symlink():
-                raise ValueError(f"Symlink component rejected inside sandbox: {cursor}")
-
-    resolved = anchored.resolve(strict=False)
-    if not resolved.is_relative_to(sandbox_root) or resolved == sandbox_root:
-        raise ValueError(f"QA report path escapes sandbox_dir {sandbox_root}: {resolved}")
-    if resolved.is_dir():
-        raise ValueError(f"QA report path must be a file, not a directory: {resolved}")
-    return resolved
+    return _resolve_sandboxed_jsonl_path(qa_report_path, sandbox_dir, label="QA report path")
 
 
 class ToolExecutor:
@@ -149,22 +119,12 @@ class ToolExecutor:
 
     def _append_qa_report_jsonl(self, record: QAReportRecord) -> None:
         assert self._qa_report_path is not None
-        target = self._qa_report_path
-        if self._sandbox_root is not None:
-            rel = target.relative_to(self._sandbox_root)
-            cursor = self._sandbox_root
-            for part in rel.parts:
-                cursor = cursor / part
-                if cursor.is_symlink():
-                    raise ValueError(f"Symlink component rejected at write time: {cursor}")
-        elif target.is_symlink():
-            raise ValueError(f"Symlink target rejected at write time: {target}")
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(target, flags, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(record.model_dump_json() + "\n")
+        append_jsonl_line(
+            self._qa_report_path,
+            record.model_dump_json(),
+            sandbox_root=self._sandbox_root,
+            label="QA report path",
+        )
 
     def _handle_game_act(self, args: GameActArgs) -> ToolExecutionResult:
         obs = self._env.step(args.command)

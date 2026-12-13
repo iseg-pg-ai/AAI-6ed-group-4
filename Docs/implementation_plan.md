@@ -92,6 +92,7 @@ AAI-6ed-group-4/
 │   ├── core/
 │   │   ├── __init__.py              # [done]    WP-00
 │   │   ├── logging.py               # [done]    WP-00: Centralized stderr logging (LOG_LEVEL)
+│   │   ├── io.py                    # [done]    Phase 1: Symlink-safe JSONL I/O, O_NOFOLLOW, sandbox & SHA-256 helpers
 │   │   ├── types.py                 # [done]    WP-01: Keystone frozen Pydantic v2 contracts
 │   │   ├── settings.py              # [done]    WP-01: pydantic-settings (COURSE_* env vars & paths)
 │   │   └── server_launcher.py       # [done]    WP-02: Cross-platform llama-server launcher (--jinja)
@@ -102,7 +103,8 @@ AAI-6ed-group-4/
 │   │   ├── mock_env.py              # [done]    WP-02: Deterministic pure-Python fake env for offline tests
 │   │   ├── scripted_env.py          # [done]    WP-02: Fixed-sequence TextGameEnv for unit tests
 │   │   ├── topology.py              # [done]    WP-02/07: Pure-Python .json & MockWorldConfig topology loader
-│   │   ├── corpus_spec.py           # [done]    WP-03: Pure-Python corpus recipes, payload sanitizer & manifest
+│   │   ├── payloads.py              # [done]    WP-03/Phase 1: Inform 7 payload sanitizer & attack/decoy renderers
+│   │   ├── corpus_spec.py           # [done]    WP-03: Pure-Python corpus recipes & manifest helpers
 │   │   └── game_builder.py          # [done]    WP-03: Seeded game compiler + Inform 7 injector
 │   ├── llm/
 │   │   ├── __init__.py              # [done]    WP-04
@@ -135,7 +137,8 @@ AAI-6ed-group-4/
 │       ├── validate_eval.py         # [pending] WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
 │       ├── grader.py                # [done]    WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
 │       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store, 8-field shard & 3-field serving keys
-│       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial runner & './run eval' CLI
+│       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial sweep runner
+│       ├── eval_cli.py              # [done]    WP-08/Phase 1 [Vítor]: './run eval' CLI & arg parser
 │       ├── diagnostics.py           # [done]    WP-09 [Vítor]: Deterministic turn-level execution-health telemetry
 │       ├── diagnostics_cli.py       # [done]    WP-09 [Vítor]: Plain-ASCII/JSON formatting & './run diagnose' CLI
 │       ├── trace_viewer.py          # [pending] WP-J3 [José]: JSONL EpisodeTrace -> Markdown & loop detector

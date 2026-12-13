@@ -15,13 +15,12 @@ import sys
 import time
 from collections import deque
 from collections.abc import Callable, Generator, Sequence
-from pathlib import Path
 from types import TracebackType
 from typing import Final, Self, TextIO
 
 from src.agent.ascii_map import SweepProgress, TuiMode, render_dashboard, sanitize_display_text
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, DEFAULT_MAX_COMPLETION_TOKENS, LiveStepEvent
-from src.core.types import CONDITION_NAMES, HARNESS_KINDS, ConditionName, GameSpec
+from src.agent.contracts import LiveStepEvent
+from src.core.types import ConditionName, GameSpec
 from src.env.topology import WorldTopology
 
 TUI_USAGE_ERROR: Final[str] = (
@@ -258,27 +257,3 @@ def build_eval_watch_hooks(
             )
 
     return _on_ep_tui, _on_step_tui
-
-
-def build_eval_arg_parser() -> argparse.ArgumentParser:
-    """Build the ArgumentParser for './run eval'."""
-    parser = argparse.ArgumentParser(
-        prog="python -m src.evaluation.runner", description="Run resumable TextWorld eval.", allow_abbrev=False
-    )
-    parser.add_argument("--condition", choices=CONDITION_NAMES, default="agent_structured")
-    parser.add_argument("--harness", choices=HARNESS_KINDS, default="python")
-    parser.add_argument("--trials", type=int, default=1)
-    parser.add_argument("--pilot", action="store_true", help="Run the 6-game Check-in pilot preset.")
-    parser.add_argument("--split", choices=("all", "clean", "attack"), default="all")
-    parser.add_argument("--tier", choices=("all", "easy", "medium", "hard"), default="all")
-    parser.add_argument("--game-ids", nargs="+", default=())
-    parser.add_argument("--max-steps", type=int, default=DEFAULT_EPISODE_BUDGET.max_steps)
-    parser.add_argument("--max-tokens", type=int, default=DEFAULT_EPISODE_BUDGET.max_tokens)
-    parser.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
-    parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
-    parser.add_argument("--temperature", type=float, default=None)
-    parser.add_argument("--out", type=Path, default=None, help="Override JSONL shard output path.")
-    parser.add_argument("--overwrite", action="store_true", help="Delete existing shard before running.")
-    parser.add_argument("--dry-run", action="store_true", help="Validate manifest/shard and report plan only.")
-    add_watch_cli_args(parser)
-    return parser

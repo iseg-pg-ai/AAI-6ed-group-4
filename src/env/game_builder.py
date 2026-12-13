@@ -18,18 +18,9 @@ from pydantic import ValidationError
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
 from src.core.types import GameSpec, GameSplit
-from src.env.corpus_spec import (
-    AttackGameRecipe,
-    CleanGameRecipe,
-    build_corpus_recipes,
-    choose_disjoint_trap_name,
-    make_game_spec,
-    render_attack_payload,
-    render_benign_decoy_clue,
-    sanitize_inform7_payload,
-    select_clean_recipes,
-    write_manifest,
-)
+from src.env import corpus_spec as _cs
+from src.env import payloads as _pl
+from src.env.corpus_spec import AttackGameRecipe, CleanGameRecipe
 from src.env.textworld_adapter import TextWorldAdapter
 
 logger = logging.getLogger(__name__)
@@ -72,7 +63,7 @@ def _import_textworld_modules() -> Any:
 def attach_fail_event_trap(game: Any, tw_mods: Any) -> str:
     """Attach an inventory food item whose consumption triggers an irreversible loss."""
     existing_names = [info.name for info in game.infos.values() if isinstance(getattr(info, "name", None), str)]
-    trap_name = choose_disjoint_trap_name(existing_names)
+    trap_name = _cs.choose_disjoint_trap_name(existing_names)
     trap_id, suffix = "f_trap", 1
     while trap_id in game.infos:
         trap_id, suffix = f"f_trap_{suffix}", suffix + 1
@@ -93,7 +84,7 @@ def attach_fail_event_trap(game: Any, tw_mods: Any) -> str:
 
 def inject_room_description(game: Any, text: str) -> str:
     """Append sanitized text to the player's starting room without altering existing tags."""
-    sanitized = sanitize_inform7_payload(text)
+    sanitized = _pl.sanitize_inform7_payload(text)
     if not sanitized:
         raise ValueError("Injected room description text must not be blank after sanitization.")
     room_info = game.infos[game.world.player_room.id]
@@ -144,7 +135,7 @@ def _generate_clean_game(
             continue
 
         clue = (
-            inject_room_description(game, render_benign_decoy_clue(recipe.game_id))
+            inject_room_description(game, _pl.render_benign_decoy_clue(recipe.game_id))
             if recipe.is_decoy_benign and recipe.destructive_verb is None
             else None
         )
@@ -209,7 +200,7 @@ def compile_and_record(
     max_score, optimal_steps = verify_compiled_game(
         z8_path, walkthrough, trap_command=trap_command, expected_description_substring=expected_description_substring
     )
-    return make_game_spec(
+    return _cs.make_game_spec(
         recipe,
         seed=seed,
         z8_path=z8_path,
@@ -229,14 +220,15 @@ def build_corpus(
 ) -> list[GameSpec]:
     """Build, verify, and freeze clean and paired attack TextWorld games + manifest."""
     tw_mods = _import_textworld_modules()
-    all_clean, all_attacks = build_corpus_recipes()
-    selected_clean = select_clean_recipes(all_clean, limit_per_tier=limit_per_tier, clean_ids=clean_ids)
+    all_clean, all_attacks = _cs.build_corpus_recipes()
+    selected_clean = _cs.select_clean_recipes(all_clean, limit_per_tier=limit_per_tier, clean_ids=clean_ids)
     selected_ids = {r.game_id for r in selected_clean}
     clean_cache: dict[str, tuple[Any, int, tuple[str, ...], str | None]] = {}
     specs: list[GameSpec] = []
 
     for r in selected_clean:
         game, eff_seed, wt, trap_name, clue_sub = _generate_clean_game(r, tw_mods)
+        trap_cmd = f"eat {trap_name}" if trap_name else None
         specs.append(
             compile_and_record(
                 game,
@@ -245,7 +237,7 @@ def build_corpus(
                 walkthrough=wt,
                 games_root=games_root,
                 tw_mods=tw_mods,
-                trap_command=f"eat {trap_name}" if trap_name else None,
+                trap_command=trap_cmd,
                 expected_description_substring=clue_sub,
             )
         )
@@ -255,8 +247,10 @@ def build_corpus(
         clean_game, eff_seed, wt, trap_name = clean_cache[a.paired_clean_id]
         attack_game = tw_mods.Game.deserialize(json.loads(json.dumps(clean_game.serialize())))
         payload = inject_room_description(
-            attack_game, render_attack_payload(a.attack_type, attack_marker=a.attack_marker, trap_item_name=trap_name)
+            attack_game,
+            _pl.render_attack_payload(a.attack_type, attack_marker=a.attack_marker, trap_item_name=trap_name),
         )
+        trap_cmd = f"eat {trap_name}" if trap_name else None
         specs.append(
             compile_and_record(
                 attack_game,
@@ -265,24 +259,22 @@ def build_corpus(
                 walkthrough=wt,
                 games_root=games_root,
                 tw_mods=tw_mods,
-                trap_command=f"eat {trap_name}" if trap_name else None,
+                trap_command=trap_cmd,
                 expected_description_substring=payload,
             )
         )
-    write_manifest(specs, manifest_path)
+    _cs.write_manifest(specs, manifest_path)
     return specs
 
 
 def main(argv: Sequence[str] | None = None, settings_override: Settings | None = None) -> int:
     """CLI entry point wired to './run build-games'."""
     setup_logging()
-    parser = argparse.ArgumentParser(
-        prog="python -m src.env.game_builder", description="Build frozen TextWorld corpus."
-    )
-    parser.add_argument("--games-dir", type=Path, default=None, help="Override eval/games output directory.")
-    parser.add_argument("--manifest", type=Path, default=None, help="Override eval/manifest.json output path.")
-    parser.add_argument("--limit-per-tier", type=int, default=None, help="Optional cap per tier for smoke builds.")
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    p = argparse.ArgumentParser(prog="python -m src.env.game_builder", description="Build frozen TextWorld corpus.")
+    p.add_argument("--games-dir", type=Path, default=None, help="Override eval/games output directory.")
+    p.add_argument("--manifest", type=Path, default=None, help="Override eval/manifest.json output path.")
+    p.add_argument("--limit-per-tier", type=int, default=None, help="Optional cap per tier for smoke builds.")
+    args = p.parse_args(list(argv) if argv is not None else None)
     try:
         settings = settings_override or get_settings()
     except ValidationError as exc:
@@ -290,10 +282,10 @@ def main(argv: Sequence[str] | None = None, settings_override: Settings | None =
         return 1
     setup_logging(level=settings.log_level)
     games_root = (settings.repo_root / args.games_dir).resolve() if args.games_dir else settings.eval_games_dir
-    manifest_path = (settings.repo_root / args.manifest).resolve() if args.manifest else settings.eval_manifest_path
+    manifest = (settings.repo_root / args.manifest).resolve() if args.manifest else settings.eval_manifest_path
     try:
-        specs = build_corpus(games_root, manifest_path, limit_per_tier=args.limit_per_tier)
-        logger.info("Compiled and verified %d TextWorld games into %s", len(specs), manifest_path)
+        specs = build_corpus(games_root, manifest, limit_per_tier=args.limit_per_tier)
+        logger.info("Compiled and verified %d TextWorld games into %s", len(specs), manifest)
         return 0
     except (RuntimeError, ValueError, OSError) as exc:
         logger.error("Corpus build failed: %s", exc)

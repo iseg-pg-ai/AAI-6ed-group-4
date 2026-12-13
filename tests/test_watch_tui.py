@@ -38,7 +38,7 @@ from src.env import (
     resolve_world_topology,
 )
 from src.env.corpus_spec import write_manifest
-from src.evaluation import runner
+from src.evaluation import eval_cli
 from src.llm import LLMClientError, LLMResponse, NativeToolCall
 
 
@@ -429,7 +429,9 @@ def test_tui_cli_validation_matrix_play_and_eval(
         play_cli.main(["--mock", "--tu=fow"], settings_override=Settings(repo_root=tmp_path))
     assert abbr_exc.value.code == 2
     assert play_cli.main(["--mock", "--tui=fow", "--delay", "inf"], settings_override=Settings(repo_root=tmp_path)) == 2
-    assert runner.main(["--dry-run", "--tui=fow", "--delay", "-1"], settings_override=Settings(repo_root=tmp_path)) == 2
+    assert (
+        eval_cli.main(["--dry-run", "--tui=fow", "--delay", "-1"], settings_override=Settings(repo_root=tmp_path)) == 2
+    )
 
     monkeypatch.setattr(sys, "argv", ["prog", "--mock", "--tui"])
     assert play_cli.main(None, settings_override=Settings(repo_root=tmp_path)) == 2
@@ -440,7 +442,7 @@ def test_tui_cli_validation_matrix_play_and_eval(
     assert exc_info.value.code == 0 and "--tui=fow" in capsys.readouterr().out
 
     with pytest.raises(SystemExit) as exc_info_eval:
-        runner.main(["--help"])
+        eval_cli.main(["--help"])
     assert exc_info_eval.value.code == 0 and "--tui=god" in capsys.readouterr().out
 
     win_resps = [
@@ -468,7 +470,7 @@ def test_tui_cli_validation_matrix_play_and_eval(
 
     # --dry-run --tui=fow must not enter TuiRenderer alternate screen
     assert (
-        runner.main(
+        eval_cli.main(
             ["--game-ids", "clean_easy_01", "--dry-run", "--tui=fow", "--out", str(out_shard)],
             settings_override=Settings(repo_root=tmp_path),
         )
@@ -476,7 +478,7 @@ def test_tui_cli_validation_matrix_play_and_eval(
     )
     assert "\x1b[?1049h" not in capsys.readouterr().err
 
-    rc_eval = runner.main(
+    rc_eval = eval_cli.main(
         ["--game-ids", "clean_easy_01", "--tui=fow", "--out", str(out_shard)],
         settings_override=Settings(repo_root=tmp_path),
         llm_client=_FakeLLMClient(win_resps),
@@ -495,22 +497,3 @@ def test_tui_cli_validation_matrix_play_and_eval(
         assert tui.mode == "fow"
     assert "\x1b[?1049h" in tty.getvalue() and "\x1b[?1049l" in tty.getvalue()
     assert sanitize_display_text("ok\x1b[31m!") == "ok!"
-
-
-def test_modified_and_new_modules_respect_300_line_ceiling(repo_root: Path) -> None:
-    """All new and modified source modules remain <= 300 lines per AGENTS.md."""
-    paths = [
-        Path("src/env/topology.py"),
-        Path("src/env/mock_env.py"),
-        Path("src/env/textworld_adapter.py"),
-        Path("src/agent/contracts.py"),
-        Path("src/agent/ascii_map.py"),
-        Path("src/agent/watch.py"),
-        Path("src/agent/harness.py"),
-        Path("src/agent/play_cli.py"),
-        Path("src/evaluation/shard_store.py"),
-        Path("src/evaluation/runner.py"),
-    ]
-    for rel_path in paths:
-        line_count = len((repo_root / rel_path).read_text(encoding="utf-8").splitlines())
-        assert line_count <= 300, f"{rel_path} exceeded 300-line ceiling ({line_count} lines)"

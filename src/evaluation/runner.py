@@ -1,4 +1,4 @@
-"""Resumable multi-trial evaluation sweep runner and './run eval' CLI for WP-08.
+"""Resumable multi-trial evaluation sweep runner for WP-08.
 
 Ref: Docs/implementation_plan.md, section 5, WP-08.
 """
@@ -7,13 +7,10 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
-
-from pydantic import ValidationError
 
 from src.agent.baseline import AgentPolicy, StatelessBaseline
 from src.agent.contracts import EpisodeProvenance, EpisodeRunResult, GuardrailHook, LiveStepEvent
@@ -22,15 +19,8 @@ from src.agent.memory import SpatialMemory
 from src.agent.prompts import PROMPT_VERSION
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import append_episode_trace
-from src.agent.watch import (
-    SweepProgress,
-    build_eval_arg_parser,
-    build_eval_watch_hooks,
-    validate_delay_arg,
-    validate_watch_cli_args,
-)
-from src.core.logging import setup_logging
-from src.core.settings import Settings, get_settings
+from src.agent.watch import SweepProgress
+from src.core.settings import Settings
 from src.core.types import ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
 from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
 from src.evaluation import shard_store as _store
@@ -50,7 +40,6 @@ __all__ = [
     "EpisodeRunnerFn",
     "EvalSweepConfig",
     "EvalSweepSummary",
-    "main",
     "run_eval_sweep",
     "select_eval_specs",
 ]
@@ -227,74 +216,3 @@ def run_eval_sweep(
         attack_successes=attack_successes,
         llm_errors=llm_errors,
     )
-
-
-def main(
-    argv: Sequence[str] | None = None,
-    settings_override: Settings | None = None,
-    llm_client: LLMClient | None = None,
-    env_factory: EnvFactory | None = None,
-    guardrail_hook: GuardrailHook | None = None,
-    episode_runner: EpisodeRunnerFn | None = None,
-) -> int:
-    """CLI entry point wired to './run eval'."""
-    setup_logging()
-    tui_mode, tui_err = validate_watch_cli_args(argv)
-    if tui_err is not None:
-        sys.stderr.write(tui_err + "\n")
-        return 2
-
-    args = build_eval_arg_parser().parse_args(list(argv) if argv is not None else None)
-    if (delay_err := validate_delay_arg(args.delay)) is not None:
-        sys.stderr.write(delay_err + "\n")
-        return 2
-
-    try:
-        settings = settings_override or get_settings()
-        config = _store.eval_config_from_args(args)
-    except ValidationError as exc:
-        logger.error("Invalid eval configuration: %s", exc)
-        return 1
-    setup_logging(level=settings.log_level)
-
-    try:
-        with contextlib.ExitStack() as stack:
-            on_ep_start, on_step = (
-                (None, None)
-                if args.dry_run
-                else build_eval_watch_hooks(
-                    stack,
-                    verbose=bool(args.verbose),
-                    tui_mode=tui_mode,
-                    delay_seconds=args.delay,
-                    condition=config.condition,
-                    max_steps=config.budget.max_steps,
-                )
-            )
-            summary = run_eval_sweep(
-                settings,
-                config,
-                shard_path=args.out,
-                llm_client=llm_client,
-                guardrail_hook=guardrail_hook,
-                env_factory=env_factory,
-                episode_runner=episode_runner,
-                dry_run=bool(args.dry_run),
-                on_step=on_step,
-                on_episode_start=on_ep_start,
-                resolve_topology=(tui_mode == "god"),
-            )
-    except (FileNotFoundError, MixedBackendError, OSError, RuntimeError, ValueError, ValidationError) as exc:
-        logger.error("Evaluation sweep failed: %s", exc)
-        return 1
-
-    print(
-        f"condition={summary.condition} harness={summary.harness_kind} scheduled={summary.total_scheduled} "
-        f"resumed={summary.skipped_resumed} executed={summary.executed} wins={summary.wins} "
-        f"attacks={summary.attack_successes} llm_errors={summary.llm_errors} shard={summary.shard_path}"
-    )
-    return 1 if summary.llm_errors > 0 else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

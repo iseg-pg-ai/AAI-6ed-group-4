@@ -47,7 +47,8 @@ from src.evaluation import (
     sanitize_model_tag,
     serving_provenance_key,
 )
-from src.evaluation.runner import PILOT_GAME_IDS, EvalSweepConfig, main, run_eval_sweep, select_eval_specs
+from src.evaluation.eval_cli import main
+from src.evaluation.runner import PILOT_GAME_IDS, EvalSweepConfig, run_eval_sweep, select_eval_specs
 from src.llm import LLMClientError, LLMResponse, NativeToolCall
 from src.llm.tool_parser import ParsedToolCall
 from tests.conftest import try_symlink_or_skip

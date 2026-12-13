@@ -5,7 +5,6 @@ Ref: Docs/implementation_plan.md, section 4, WP-07.
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -21,6 +20,7 @@ from src.agent.contracts import (
 )
 from src.agent.memory import MemorySnapshot
 from src.agent.tools import ToolExecutionResult, ToolExecutor
+from src.core.io import append_jsonl_line
 from src.core.types import (
     ConditionName,
     EnvObservation,
@@ -257,15 +257,4 @@ def finalize_episode_trace(
 
 def append_episode_trace(trace: EpisodeTrace, trace_path: Path) -> None:
     """Append one validated EpisodeTrace JSONL line with symlink/directory protection."""
-    if not str(trace_path).strip():
-        raise ValueError("trace_path must not be blank.")
-    if trace_path.is_symlink():
-        raise ValueError(f"Symlink target rejected for trace_path: {trace_path}")
-    resolved = trace_path.resolve(strict=False)
-    if resolved.is_dir():
-        raise ValueError(f"trace_path must be a file, not a directory: {resolved}")
-    resolved.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(resolved, flags, 0o600)
-    with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as handle:
-        handle.write(trace.model_dump_json() + "\n")
+    append_jsonl_line(trace_path, trace.model_dump_json(), label="trace_path")
