@@ -130,9 +130,7 @@ def main(argv: Sequence[str] | None = None, settings_override: Settings | None =
             groups = [(ensure_single_backend([*all_tr, *base_tr, *agent_tr]), all_tr)]
         analyzed = [(k, *summarize_health(v, specs_by_id=specs, allow_mixed_backends=True)) for k, v in groups]
         paired = (
-            compare_paired_runs(base_tr, agent_tr, allow_mixed_backends=bool(args.group_by_backend))
-            if args.baseline is not None
-            else None
+            compare_paired_runs(base_tr, agent_tr, allow_mixed_backends=False) if args.baseline is not None else None
         )
     except (FileNotFoundError, MixedBackendError, OSError, ValueError, ValidationError) as exc:
         logger.error("Diagnostics failed: %s", exc)
@@ -154,9 +152,11 @@ def main(argv: Sequence[str] | None = None, settings_override: Settings | None =
         for idx, (k, _rs, ss) in enumerate(analyzed):
             print(format_diagnostics_text(ss, paired if idx == 0 else None, backend_label=k))
         if args.episode is not None:
-            for tr in all_tr:
-                if tr.game_id == args.episode:
-                    print("\n" + format_episode_telemetry_table(tr))
+            matched_episodes = [tr for tr in all_tr if tr.game_id == args.episode]
+            if not matched_episodes:
+                sys.stderr.write(f"WARNING: no episode found for game_id={args.episode!r}.\n")
+            for tr in matched_episodes:
+                print("\n" + format_episode_telemetry_table(tr))
     return 0
 
 

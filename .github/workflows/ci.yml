@@ -37,5 +37,8 @@ jobs:
       - name: Run offline tests with coverage threshold
         run: uv run poe check-cov
 
+      - name: Verify frozen evaluation manifest and corpus hashes
+        run: uv run poe check-eval
+
       - name: Run dependency vulnerability audit
         run: uv run poe audit

@@ -6,9 +6,10 @@ Ref: Docs/implementation_plan.md, section 5, WP-08.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +21,7 @@ from src.agent.prompts import PROMPT_VERSION
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import append_episode_trace
 from src.agent.watch import SweepProgress
+from src.core.io import check_unsandboxed_path, sha256_file
 from src.core.settings import Settings
 from src.core.types import ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
 from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
@@ -77,6 +79,25 @@ def _default_env_factory(spec: GameSpec, games_root: Path) -> TextGameEnv:
     return TextWorldAdapter(games_root / spec.game_path)
 
 
+def _verify_selected_artifacts(specs: Sequence[GameSpec], games_root: Path) -> None:
+    root = games_root.resolve()
+    for spec in specs:
+        z8_path = (root / spec.game_path).resolve()
+        json_path = z8_path.with_suffix(".json")
+        for path, expected_hash, label in (
+            (z8_path, spec.sha256, f"{spec.game_id} .z8"),
+            (json_path, spec.json_sha256, f"{spec.game_id} .json"),
+        ):
+            check_unsandboxed_path(path, label=label)
+            if not path.is_relative_to(root):
+                raise ValueError(f"{label} escapes games_root {root}: {path}")
+            if not path.is_file():
+                raise FileNotFoundError(f"Missing {label} artifact: {path}")
+            actual = sha256_file(path)
+            if actual != expected_hash:
+                raise ValueError(f"SHA-256 mismatch for {label}: expected {expected_hash}, found {actual}")
+
+
 def _build_eval_policy(
     condition: ConditionName,
     client: LLMClient,
@@ -122,6 +143,8 @@ def run_eval_sweep(
         pilot=config.pilot,
     )
     selected_specs = select_eval_specs(_store.load_manifest_specs(target_manifest), config)
+    if env_factory is None and not dry_run:
+        _verify_selected_artifacts(selected_specs, target_games)
     effective_temp = settings.course_temperature if config.temperature is None else config.temperature
     run_id = f"{config.condition}-{config.harness_kind}-{'pilot' if config.pilot else 'full'}"
     provenance = EpisodeProvenance.from_settings(
@@ -131,11 +154,17 @@ def run_eval_sweep(
         provenance,
         condition=config.condition,
         prompt_version=PROMPT_VERSION,
+        budget=config.budget,
         max_completion_tokens=config.budget.max_completion_tokens,
     )
 
     sandbox_dir = settings.results_dir_path / "sandbox_qa_reports"
-    qa_rel_path = Path(f"{_store.sanitize_model_tag(target_shard.stem)}_qa.jsonl")
+    stem_tag = _store.sanitize_model_tag(target_shard.stem)
+    if shard_path is not None and target_shard.resolve(strict=False).parent != settings.results_runs_dir:
+        path_hash = hashlib.sha256(str(target_shard.resolve(strict=False)).encode("utf-8")).hexdigest()[:8]
+        qa_rel_path = Path(f"{stem_tag}_{path_hash}_qa.jsonl")
+    else:
+        qa_rel_path = Path(f"{stem_tag}_qa.jsonl")
     completed = _store.prepare_eval_shard(
         target_shard,
         expected_key=expected_key,

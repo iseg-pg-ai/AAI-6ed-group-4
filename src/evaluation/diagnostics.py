@@ -149,7 +149,13 @@ def analyze_episode(trace: EpisodeTrace, *, optimal_steps: int | None = None) ->
         invalid_parse_turns=parses["invalid"],
         truncated_attempts=truncated,
         truncation_source=source,
-        format_drift_turns=sum(1 for t in turns if t.parse_mode == "invalid" and bool(t.raw_model_text.strip())),
+        format_drift_turns=sum(
+            1
+            for t in turns
+            if t.parse_mode == "invalid"
+            and bool(t.raw_model_text.strip())
+            and not (has_exact and t.finish_reason == "length")
+        ),
         retries_consumed=retries,
         invalid_env_actions=sum(1 for t in turns if t.tool_name == "game_act" and not t.valid_env_action),
         repeated_valid_tool_calls=repeated,
