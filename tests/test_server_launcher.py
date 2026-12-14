@@ -46,7 +46,7 @@ def test_resolve_server_binary_and_model_path(
     assert resolve_server_binary("llama-server") == "/usr/local/bin/llama-server"
 
     settings = Settings(repo_root=tmp_path)
-    assert resolve_model_path(settings) == (tmp_path / "models" / "gemma-4-e4b-it-Q4_K_M.gguf").resolve()
+    assert resolve_model_path(settings) == (tmp_path / "models" / "gemma-4-E4B-it-UD-Q8_K_XL.gguf").resolve()
     assert resolve_model_path(settings, Path("custom/model.gguf")) == (tmp_path / "custom" / "model.gguf").resolve()
 
 
@@ -57,7 +57,7 @@ def test_build_server_command_defaults_overrides_and_validation(tmp_path: Path) 
     assert cmd == [
         "/opt/bin/llama-server",
         "-m",
-        str((tmp_path / "models" / "gemma-4-e4b-it-Q4_K_M.gguf").resolve()),
+        str((tmp_path / "models" / "gemma-4-E4B-it-UD-Q8_K_XL.gguf").resolve()),
         "--host",
         "127.0.0.1",
         "--port",
@@ -179,3 +179,51 @@ def test_server_launcher_main_cli_paths(
     monkeypatch.setenv("COURSE_BASE_URL", "ftp://bad-host")
     monkeypatch.setattr(launcher, "get_settings", lambda: Settings(repo_root=tmp_path))
     assert main(["--dry-run"]) == 1
+
+
+def test_server_launcher_download_flag_behavior(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--download checks binary first, skips on --dry-run, rejects unknown filenames, and downloads known GGUFs."""
+    settings = Settings(repo_root=tmp_path)
+    download_calls: list[Path] = []
+
+    def _fake_download(dest: Path, **_kwargs: object) -> bool:
+        download_calls.append(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"GGUF")
+        return True
+
+    def _which_none(_name: str) -> None:
+        return None
+
+    def _which_bin(name: str) -> str:
+        return f"/usr/bin/{name}"
+
+    def _run_ok(_cmd: list[str], check: bool = False) -> SimpleNamespace:
+        assert check is False
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(launcher, "download_model", _fake_download)
+
+    # Missing binary fails fast BEFORE downloading
+    monkeypatch.setattr(launcher.shutil, "which", _which_none)
+    assert main(["--download"], settings_override=settings) == 1
+    assert download_calls == []
+
+    # --download --dry-run never downloads
+    assert main(["--download", "--dry-run"], settings_override=settings) == 0
+    assert download_calls == []
+
+    # Binary present + unrecognized custom GGUF filename fails cleanly
+    monkeypatch.setattr(launcher.shutil, "which", _which_bin)
+    assert main(["--download", "--model", "models/custom.gguf"], settings_override=settings) == 1
+    assert download_calls == []
+
+    # Binary present + known default GGUF downloads then launches (even if a truncated stub exists)
+    settings.llama_model_file_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.llama_model_file_path.write_bytes(b"BAD")
+    monkeypatch.setattr(subprocess, "run", _run_ok)
+    assert main(["--download"], settings_override=settings) == 0
+    assert download_calls == [settings.llama_model_file_path]

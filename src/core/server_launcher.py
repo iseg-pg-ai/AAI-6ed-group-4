@@ -17,6 +17,12 @@ from typing import Final
 from pydantic import ValidationError
 
 from src.core.logging import setup_logging
+from src.core.model_downloader import (
+    ModelDownloadError,
+    build_hf_download_url,
+    download_model,
+    get_artifact_by_filename,
+)
 from src.core.settings import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -124,7 +130,8 @@ def launch_server(
 
     if not model_path.is_file():
         raise ServerLauncherError(
-            f"GGUF model file not found at '{model_path}'. Download it or set LLAMA_MODEL_PATH / --model."
+            f"GGUF model file not found at '{model_path}'. "
+            "Run './run pull-model' to download it, or set LLAMA_MODEL_PATH / --model."
         )
 
     try:
@@ -150,6 +157,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ngl", type=int, default=None, help="Override LLAMA_NGL GPU layers (default from Settings).")
     parser.add_argument("--ctx", type=int, default=None, help="Override LLAMA_CTX context window.")
     parser.add_argument("--alias", default=None, help="OpenAI API model alias (default: COURSE_MODEL).")
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="Download missing known GGUF weights from Hugging Face before launching.",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print the resolved command and exit without running.")
     return parser
 
@@ -198,6 +210,21 @@ def main(
             print(shlex.join(command))
             return launch_server(command, model_path=resolved_model, dry_run=True)
 
+        if args.download:
+            artifact = get_artifact_by_filename(resolved_model.name)
+            if artifact is not None:
+                download_model(
+                    resolved_model,
+                    url=build_hf_download_url(artifact.filename),
+                    expected_size=artifact.size_bytes,
+                    expected_sha256=artifact.sha256,
+                )
+            elif not resolved_model.is_file():
+                raise ServerLauncherError(
+                    f"Cannot auto-download unrecognized GGUF filename '{resolved_model.name}'. "
+                    "Use './run pull-model' for known Gemma 4 E4B quants or download custom weights manually."
+                )
+
         logger.info(
             "Starting llama-server on %s:%s (model=%s)",
             host_arg,
@@ -205,7 +232,7 @@ def main(
             resolved_model,
         )
         return launch_server(command, model_path=resolved_model, dry_run=False)
-    except ServerLauncherError as exc:
+    except (ServerLauncherError, ModelDownloadError) as exc:
         logger.error("%s", exc)
         return 1
 

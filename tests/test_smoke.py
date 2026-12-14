@@ -51,6 +51,7 @@ def test_repository_layout_exists(repo_root: Path) -> None:
         "run.bat",
         "AGENTS.md",
         "README.md",
+        "models/.gitkeep",
         "Docs/implementation_plan.md",
         "src/__init__.py",
         "src/core/__init__.py",

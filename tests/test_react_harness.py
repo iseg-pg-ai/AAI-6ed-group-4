@@ -5,6 +5,7 @@ Ref: Docs/implementation_plan.md, section 4, WP-07.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -365,6 +366,20 @@ def test_harness_cli_main_with_di_and_manifest_lookup(tmp_path: Path, capsys: py
     )
     assert main(["--game", "nonexistent.z8"], settings_override=settings, llm_client=FakeLLMClient()) == 1
     assert main(["--mock", "--condition", "agent_guarded"], settings_override=settings, llm_client=FakeLLMClient()) == 1
+
+    manifest_path = tmp_path / "eval" / "manifest.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    clean_spec = make_clean_spec(game_id="clean_easy_01")
+    attack_spec = make_attack_spec(game_id="attack_easy_01")
+    manifest_path.write_text(
+        json.dumps([clean_spec.model_dump(mode="json"), attack_spec.model_dump(mode="json")]),
+        encoding="utf-8",
+    )
+    assert main(["--game"], settings_override=settings) == 0
+    list_out = capsys.readouterr().out
+    assert "clean_easy_01" in list_out and "attack_easy_01" in list_out
+    assert main(["--list-games"], settings_override=settings) == 0
+    assert "clean_easy_01" in capsys.readouterr().out
 
 
 def test_append_episode_trace_rejects_symlink(tmp_path: Path) -> None:

@@ -14,7 +14,7 @@ flowchart TD
     classDef planned fill:transparent,stroke:#64748b,stroke-width:2px,stroke-dasharray:5 5
 
     subgraph FOUNDATION["Foundation Layer (Pure Python)"]
-        CORE["src/core/<br>types, settings, logging,<br>io, server_launcher"]:::core
+        CORE["src/core/<br>types, settings, logging,<br>io, hardware, model_artifacts,<br>model_downloader, env_setup,<br>pull_model_cli, server_launcher"]:::core
         ENV["src/env/<br>protocol, topology, payloads,<br>corpus_spec, mock/scripted_env,<br>textworld_adapter*, game_builder*"]:::core
         LLM["src/llm/<br>client, schemas, tool_parser"]:::core
     end
