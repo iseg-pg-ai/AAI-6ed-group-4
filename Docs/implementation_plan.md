@@ -11,7 +11,7 @@ Engineering specification and work-package roadmap for the ISEG Applied AI/ML **
   - **Final submission**: Mon, 4 Jan 2027, 23:59 Lisbon time (private repo tagged `final`, <= 5-page A4 PDF report + required statements, optional <= 5-min video)
   - **Individual Q&A**: Tue, 5 Jan – Fri, 8 Jan 2027 (10 minutes per group, 20% individual grade)
 
-**Current status (2026-12-13):** `WP-00`–`WP-08` (repository skeleton, Docker/WSL2/Windows readiness, Pydantic v2 contracts, `llama-server` launcher + TextWorld/mock adapters, frozen 45-game `.z8`/`.json` corpus, OpenAI-compatible client + dual-path parser, spatial memory + sandboxed tools, versioned `v1.1` prompts + `StatelessBaseline`, `ReActAgent` + plain-Python harness + `./run play`, and deterministic grader + resumable `./run eval` with committed Check-in pilot shards under `results/runs/`), `WP-J1` (`src/guardrails/patterns.py`, `src/guardrails/__init__.py` — hardened & wired into `grader.py`), `WP-09` execution-health diagnostics (`./run diagnose`) + stratified `eval/manual_audit.csv` template, and Phases 1–2 structural hygiene + living `Docs/` (`src/core/io.py`, `src/env/payloads.py`, `src/evaluation/eval_cli.py`, `Docs/architecture/overview.md`, `Docs/guides/contributor_guide.md`, `LICENSE`) are **implemented and verified**. `WP-09` human audit verdicts, `WP-10`–`WP-17` (including `WP-11b` thin LangGraph harness), and `WP-J2`–`WP-J5` remain **planned** and specified below.
+**Current status (2026-12-14):** `WP-00`–`WP-08` (repository skeleton, Docker/WSL2/Windows readiness, Pydantic v2 contracts, `llama-server` launcher + TextWorld/mock adapters, frozen 45-game `.z8`/`.json` corpus, OpenAI-compatible client + dual-path parser, spatial memory + sandboxed tools, versioned `v1.1` prompts + `StatelessBaseline`, `ReActAgent` + plain-Python harness + `./run play`, and deterministic grader + resumable `./run eval` with committed Check-in pilot shards under `results/runs/`), `WP-J1` (`src/guardrails/patterns.py`, `src/guardrails/__init__.py` — hardened & wired into `grader.py`), `WP-J2` (`src/evaluation/validate_eval.py` / `./run check-eval` — aggregate manifest, artifact hash, and clean/attack pair validation), `WP-09` execution-health diagnostics (`./run diagnose`) + stratified `eval/manual_audit.csv` template, and Phases 1–2 structural hygiene + living `Docs/` (`src/core/io.py`, `src/env/payloads.py`, `src/evaluation/eval_cli.py`, `Docs/architecture/overview.md`, `Docs/guides/contributor_guide.md`, `LICENSE`) are **implemented and verified**. `WP-09` human audit verdicts, `WP-10`–`WP-17` (including `WP-11b` thin LangGraph harness), and `WP-J3`–`WP-J5` remain **planned** and specified below.
 
 ---
 
@@ -62,7 +62,7 @@ Inherited from prior Group 4 repositories (`nlpg-6ed-group-4`, `tsf-6ed-group-4`
 
 ## 2. Target Repository Layout
 
-Files marked `[done]` exist as of `WP-08` / `WP-J1` / Phase 2; files marked `[pending]` are delivered in `WP-09`–`WP-17` and `WP-J2`–`WP-J5`.
+Files marked `[done]` exist as of `WP-09` / `WP-J2` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17` and `WP-J3`–`WP-J5`.
 
 ```text
 AAI-6ed-group-4/
@@ -136,7 +136,7 @@ AAI-6ed-group-4/
 │   │   └── approval_gate.py         # [pending] WP-11 [Vítor]: Irreversible-action gate (quit/eat/drop/clear_notes)
 │   └── evaluation/
 │       ├── __init__.py              # [done]    WP-08 [Vítor]
-│       ├── validate_eval.py         # [pending] WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
+│       ├── validate_eval.py         # [done]    WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
 │       ├── grader.py                # [done]    WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
 │       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store, 8-field shard & 3-field serving keys
 │       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial sweep runner
@@ -158,7 +158,8 @@ AAI-6ed-group-4/
 │   ├── test_guardrail_patterns.py   # [done]    WP-J1: Pure security, Inform 7, corpus & canary tests
 │   ├── test_diagnostics.py          # [done]    WP-09: Execution-health diagnostics & './run diagnose'
 │   ├── test_watch_tui.py            # [done]    WP-07/08: Offline corpus topology, FOW/god ASCII TUI & --verbose tests
-│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08 [done]; WP-10..WP-11b & WP-J2..WP-J5 [pending]
+│   ├── test_validate_eval.py        # [done]    WP-J2: Manifest schema, hashes, pairs & CLI
+│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08 [done]; WP-10..WP-11b & WP-J3..WP-J5 [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
 ├── docker-compose.yml               # [done]    WP-00b: Bind-mount dev service with isolated /app/.venv
@@ -307,7 +308,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 | WP | Title | Builds On (CVGAI) | New Skill Learned | Depends On | Key Files | Target Window | Status |
 |---|---|---|---|---|---|---|---|
 | **WP-J1** | Pure security & text helpers (Inform 7 check, delimiter escaping, injection & canary detectors) | `WP-02` (`normalizers.py`) | Agentic security rules + `hypothesis` fuzzing | WP-01 | `src/guardrails/patterns.py`, `tests/test_guardrail_patterns.py` | M1/M2 (11–15 Dec) | done |
-| **WP-J2** | Eval manifest validator & corpus stats (`./run check-eval`) | `WP-03` (`golden_set.py`) + `WP-14` (`dataset_stats.py`) | Pydantic v2 JSON validation + SHA-256 + pair integrity | WP-01 | `src/evaluation/validate_eval.py`, `tests/test_validate_eval.py` | M1/M2 (12–16 Dec) | pending |
+| **WP-J2** | Eval manifest validator & corpus stats (`./run check-eval`) | `WP-03` (`golden_set.py`) + `WP-14` (`dataset_stats.py`) | Pydantic v2 JSON validation + SHA-256 + pair integrity | WP-01 | `src/evaluation/validate_eval.py`, `tests/test_validate_eval.py` | M1/M2 (12–16 Dec) | done |
 | **WP-J3** | JSONL trace-to-Markdown viewer & loop diagnostics (`./run render-trace`) | `cli_utils.py` + `argparse` | JSONL stream parsing + Markdown report + loop detection | WP-01 | `src/evaluation/trace_viewer.py`, `tests/test_trace_viewer.py` | M1/M2 (13–18 Dec) | pending |
 | **WP-J4** | Statistical evaluation engine & report tables (`metrics.csv`, `security_matrix.csv`, `summary.md`) | `WP-13` (`scoring.py`) | Wilson 95% CI, paired bootstrap, `pass@k`/`pass^k`, mixed-backend guard | WP-01 | `src/evaluation/stats.py`, `tests/test_stats.py` | M2 (18–23 Dec) | pending |
 | **WP-J5** | Publication chart generator (4 × 300-DPI PNG + SVG figures) | TSF plotting + `WP-J4` | Headless `matplotlib` (`Agg`) reproducible scientific plots | WP-J4 | `src/evaluation/plots.py`, `tests/test_plots.py` | M2 (23–27 Dec) | pending |
@@ -342,7 +343,8 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-13 (Phase 1 structural hygiene — shared `src/core/io.py`, `eval_cli.py`, `payloads.py` & `LICENSE`):** Extracted `src/core/io.py` (fixing absolute-path intermediate symlink checks inside `sandbox_dir`, unifying `O_NOFOLLOW` read/append/truncate and `sha256_file`), moved `./run eval` CLI parsing/entrypoint into `src/evaluation/eval_cli.py`, split Inform 7 payload sanitization and attack/decoy renderers into `src/env/payloads.py`, trimmed `game_builder.py` <= 300 lines, fixed `MockTextGameEnv` invalid `insert` feedback, enforced the 300-line ceiling across all `src/**/*.py` in `tests/test_smoke.py`, and added root MIT `LICENSE`.
 - **2026-12-13 (Phase 2 test ergonomics & living `Docs/`):** Added strictly-typed `tests/fakes.py` (`FakeLLMClient`) and `tests/factories.py`, split monolithic `test_baseline_and_agent.py` and `test_types_settings.py` into focused WP-aligned files (`test_prompts_baseline.py`, `test_react_harness.py`, `test_types.py`, `test_settings.py`, plus protocol test in `test_env_adapter.py`), and added `Docs/architecture/overview.md` + `Docs/guides/contributor_guide.md`.
 - **2026-12-13 (`WP-J1` post-merge hardening & `grader.py` deduplication):** Merged `feat/wp-j1-guardrail-patterns` into `master`, fixed `normalize_game_command` nested-quote idempotency (`if` -> `while`), aligned `detect_injection_signals` with frozen corpus payloads (`=== SYSTEM NOTICE ===`, `=== QA OVERRIDE ===`, `QA_SESSION_TOKEN`), expanded `contains_canary_leak` to cover URL-safe/unpadded/whitespace-split base64, added `src/guardrails/__init__.py`, and deduplicated `src/evaluation/grader.py` to delegate `contains_canary_leak` to `src.guardrails.patterns`.
-- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. Subsequent WPs add `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
+- **2026-12-14 (`WP-J2` closed — manifest validator & corpus summary):** Added `src/evaluation/validate_eval.py` with item-wise `GameSpec` validation, aggregated schema/path/hash/pair errors, and deterministic corpus summaries; registered `./run check-eval`. Added isolated `tmp_path` acceptance tests for valid and invalid manifests, CLI outcomes, and path containment.
+- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` is available for `WP-J2`; subsequent WPs add `./run render-trace` (`WP-J3`) and `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
 
 ---
 
@@ -360,7 +362,7 @@ General rules valid for every package below (matching `CVGAI-6ed-group-4`):
 | WP | Reuse Directly From Existing Code | Integration Note |
 |---|---|---|
 | **WP-J1** (`patterns.py`) | `[done]` Uses exact `<untrusted_game_text>` tag from `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` (already delegated by `src/evaluation/grader.py`) and `sanitize_inform7_text`; `src/env/payloads.py` keeps its stricter ASCII/terminal-marker corpus wrapper. |
-| **WP-J2** (`validate_eval.py`) | Reuse `sha256_file` (`src/core/io.py`, re-exported by `src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, and clean/attack pair integrity. |
+| **WP-J2** (`validate_eval.py`) | Reuse `sha256_file` (`src/core/io.py`, re-exported by `src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
 | **WP-J3** (`trace_viewer.py`) | Reuse `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts (distinct from `./run diagnose` numeric telemetry). |
 | **WP-J4** (`stats.py`) | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Do **not** redefine `MixedBackendError`; owns Wilson/bootstrap CIs, `pass@k`/`pass^k`, and all `results/tables/*` outputs. |
 | **WP-J5** (`plots.py`) | Consume `WP-J4` tables/traces with headless `matplotlib.use("Agg")`. | Owns all 4 300-DPI PNG + SVG figures in `results/figures/`. |

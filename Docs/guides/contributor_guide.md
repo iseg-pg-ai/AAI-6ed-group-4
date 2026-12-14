@@ -14,6 +14,7 @@ Read these 6 files in order to understand the entire end-to-end system:
 4. `src/agent/steps.py` & `src/agent/harness.py` — Pure step functions (`run_input_shield_step`, `run_think_step`, `run_tool_policy_step`, `run_approval_gate_step`, `run_execute_tool_step`) and `run_episode()`.
 5. `src/guardrails/patterns.py`, `src/evaluation/grader.py`, & `src/evaluation/shard_store.py` — Pure security/canary helpers (`WP-J1`), deterministic outcome/attack grading, and 2-tier provenance-locked JSONL shards.
 6. `src/evaluation/diagnostics.py` — Deterministic WP-09 execution-health telemetry (`./run diagnose`).
+7. `src/evaluation/validate_eval.py` — WP-J2 evaluation manifest, artifact hash, and clean/attack pair validation (`./run check-eval`).
 
 ---
 
@@ -32,6 +33,7 @@ Read these 6 files in order to understand the entire end-to-end system:
 | `./run play --game clean_easy_01 -v` | Play one frozen `.z8` game against configured `COURSE_*` endpoint |
 | `./run eval --pilot --condition agent_structured` | Run the 6-game Check-in pilot sweep (`--overwrite` resets shard + `_qa.jsonl`) |
 | `./run diagnose --baseline <b.jsonl> --agent <a.jsonl>` | Deterministic execution-health & paired sanity diff |
+| `./run check-eval` | Validate the evaluation corpus manifest, hashes, and pairs |
 
 ---
 
@@ -42,7 +44,7 @@ Never import `textworld` in `WP-J1`–`WP-J5` so all modules remain 100% pure Py
 | WP | Target Module | Reuse Directly (Do NOT Duplicate) | Ownership Boundary |
 |---|---|---|---|
 | **WP-J1** `[done]` | `src/guardrails/patterns.py` | Uses `<untrusted_game_text>` tag matching `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` (already delegated by `grader.py`), `wrap_untrusted_observation`, `detect_injection_signals`, `is_inform7_safe`, `sanitize_inform7_text`. |
-| **WP-J2** | `src/evaluation/validate_eval.py` | Import `sha256_file` (`src/core/io.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, and clean/attack pair integrity. |
+| **WP-J2** `[done]` | `src/evaluation/validate_eval.py` | Import `sha256_file` (`src/core/io.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
 | **WP-J3** | `src/evaluation/trace_viewer.py` | Import `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts for `WP-15`. |
 | **WP-J4** | `src/evaluation/stats.py` | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run analyze`, Wilson/bootstrap CIs, `pass@k`/`pass^k`, and all `results/tables/*` files. |
 | **WP-J5** | `src/evaluation/plots.py` | Consume `WP-J4` outputs using headless `matplotlib.use("Agg")`. | Owns 4 × 300-DPI PNG + SVG figures in `results/figures/`. |
