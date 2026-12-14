@@ -153,6 +153,43 @@ All free OpenAI-compatible endpoints are configured via the course standard vari
 - `COURSE_BASE_URL` (default: `http://localhost:11434/v1` for Ollama; use `http://host.docker.internal:11434/v1` from Docker; also supports local `llama-server --jinja` and Google AI Studio free tier `https://generativelanguage.googleapis.com/v1beta/openai/`)
 - `COURSE_API_KEY` (default: `ollama`)
 
+### Downloading Local GGUF Weights (for `./run serve`)
+
+Fresh clones include an empty `models/` directory (`models/*.gguf` is git-ignored). If you run **`ollama`**, simply run `ollama pull gemma4:e4b` and skip this step. If you run local **`llama-server`** (`./run serve`), the pilot and evaluation runs use the Unsloth GGUF build of Gemma 4 E4B from Hugging Face ([`unsloth/gemma-4-E4B-it-GGUF`](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF)):
+
+| Quantization | File Size | Recommended Hardware (`LLAMA_CTX=8192`) |
+|---|---|---|
+| [`gemma-4-E4B-it-UD-Q8_K_XL.gguf`](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/blob/main/gemma-4-E4B-it-UD-Q8_K_XL.gguf) | 8.71 GB | **Official pilot/eval baseline** — GPU with >= 12 GB VRAM (`LLAMA_NGL=99`) or Apple Silicon >= 16 GB |
+| [`gemma-4-E4B-it-UD-Q4_K_XL.gguf`](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/blob/main/gemma-4-E4B-it-UD-Q4_K_XL.gguf) | 5.13 GB | 8 GB VRAM GPUs (`LLAMA_NGL=99`) or CPU with >= 12 GB RAM (`LLAMA_NGL=0`) |
+| [`gemma-4-E4B-it-Q4_K_M.gguf`](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/blob/main/gemma-4-E4B-it-Q4_K_M.gguf) | 4.98 GB | Standard 4-bit alternative for 8 GB VRAM / CPU |
+
+```bash
+# Inspect your GPU VRAM / system RAM and interactively set up models/ + .env
+# (use --no-prompt or --dry-run to inspect without prompting; --yes to auto-confirm):
+./run pull-model --recommend
+
+# Download the official UD-Q8_K_XL weights into models/ (resumable + SHA-256 verified):
+./run pull-model
+
+# Or auto-select and download the best quant for your machine (use .\run.bat on Windows):
+./run pull-model --quant auto --write-env
+
+# Or download manually with curl (resumable, fails on HTTP errors):
+curl -fL -C - -o models/gemma-4-E4B-it-UD-Q8_K_XL.gguf \
+  https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-UD-Q8_K_XL.gguf
+```
+
+Matching `.env` settings for `./run serve` (adjust `LLAMA_MODEL_PATH`, `COURSE_QUANTIZATION`, and `LLAMA_NGL` if `--recommend` selected a smaller quant):
+
+```ini
+COURSE_MODEL=gemma4:e4b
+COURSE_BASE_URL=http://127.0.0.1:8080/v1
+COURSE_API_KEY=local
+COURSE_QUANTIZATION=UD-Q8_K_XL
+LLAMA_MODEL_PATH=models/gemma-4-E4B-it-UD-Q8_K_XL.gguf
+LLAMA_NGL=99
+```
+
 ## Running & Watching Episodes (`./run play` and `./run eval`)
 
 Both `./run play` and `./run eval` stream clean final summaries to `stdout` and support live observation on `stderr` via mutually exclusive `-v`/`--verbose` and `--tui` modes:

@@ -146,7 +146,7 @@ def test_settings_validation_urls_hosts_backends_and_paths(
     assert path_settings.results_runs_dir == abs_results / "runs"
     assert path_settings.results_tables_dir == abs_results / "tables"
     assert path_settings.results_figures_dir == abs_results / "figures"
-    assert path_settings.llama_model_file_path == (tmp_path / "models" / "gemma-4-e4b-it-Q4_K_M.gguf").resolve()
+    assert path_settings.llama_model_file_path == (tmp_path / "models" / "gemma-4-E4B-it-UD-Q8_K_XL.gguf").resolve()
 
 
 def test_get_settings_caches_and_isolates_repo_root(

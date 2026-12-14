@@ -25,6 +25,9 @@ Read these 6 files in order to understand the entire end-to-end system:
 | `./run check-cov` | Run offline `pytest` enforcing `>= 85%` branch coverage across `src/` |
 | `./run audit` | Run `pip-audit` dependency CVE scan |
 | `./run hooks` | Run local pre-commit hooks across all tracked files |
+| `./run pull-model --recommend` | Probe RAM/VRAM, display `.env` diff, and offer interactive GGUF + `.env` setup (`--yes` / `--no-prompt`) |
+| `./run pull-model` | Download & SHA-256 verify pinned GGUF weights into `models/` (`--quant auto` for hardware-matched) |
+| `./run play --game` | List all available frozen manifest games (`--list-games` also works) |
 | `./run play --mock --tui=god` | Play one offline mock episode with omniscient ASCII viewer |
 | `./run play --game clean_easy_01 -v` | Play one frozen `.z8` game against configured `COURSE_*` endpoint |
 | `./run eval --pilot --condition agent_structured` | Run the 6-game Check-in pilot sweep (`--overwrite` resets shard + `_qa.jsonl`) |

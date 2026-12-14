@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     course_quantization: str | None = None
     course_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
-    llama_model_path: Path = Path("models/gemma-4-e4b-it-Q4_K_M.gguf")
+    llama_model_path: Path = Path("models/gemma-4-E4B-it-UD-Q8_K_XL.gguf")
     llama_port: int = Field(default=8080, ge=1, le=65535)
     llama_ngl: int = Field(default=0, ge=0)
     llama_ctx: int = Field(default=8192, ge=512)

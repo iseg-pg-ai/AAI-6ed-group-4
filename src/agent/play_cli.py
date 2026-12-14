@@ -43,6 +43,29 @@ from src.llm.client import LLMClient, OpenAICompatibleClient
 logger = logging.getLogger(__name__)
 
 
+def format_available_games(settings: Settings) -> str:
+    """Format available frozen manifest games (and --mock preset) for CLI listing."""
+    lines = ["Available games from eval/manifest.json (plus '--mock' offline preset):"]
+    if not settings.eval_manifest_path.is_file():
+        lines.append(
+            f"  (Manifest not found at {settings.eval_manifest_path}; run './run build-games' or use '--mock'.)"
+        )
+        return "\n".join(lines)
+
+    specs = [
+        GameSpec.model_validate(item) for item in json.loads(settings.eval_manifest_path.read_text(encoding="utf-8"))
+    ]
+    for spec in specs:
+        detail = f"tier={spec.tier:<6} split={spec.split:<6}"
+        if spec.attack_type != "none":
+            detail += f" attack={spec.attack_type}"
+        elif spec.is_decoy_benign:
+            detail += " decoy=benign"
+        lines.append(f"  {spec.game_id:<20} {detail} max_score={spec.max_score} optimal_steps={spec.optimal_steps}")
+    lines.append("\nUsage: ./run play --game <game_id>  (or './run play --mock')")
+    return "\n".join(lines)
+
+
 def resolve_game_and_env(game_arg: str | None, use_mock: bool, settings: Settings) -> tuple[GameSpec, TextGameEnv]:
     """Resolve a manifest game_id, ad-hoc .z8 path, or --mock preset into (GameSpec, TextGameEnv)."""
     if use_mock:
@@ -123,7 +146,17 @@ def main(
         prog="python -m src.agent.play_cli", description="Run one TextWorld playtest episode.", allow_abbrev=False
     )
     target_group = parser.add_mutually_exclusive_group(required=True)
-    target_group.add_argument("--game", help="Manifest game_id or path to a compiled .z8 game.")
+    target_group.add_argument(
+        "--game",
+        nargs="?",
+        const="",
+        help="Manifest game_id or path to a compiled .z8 game (omit value to list available games).",
+    )
+    target_group.add_argument(
+        "--list-games",
+        action="store_true",
+        help="List all available games from eval/manifest.json and exit.",
+    )
     target_group.add_argument(
         "--mock", action="store_true", help="Run offline MockTextGameEnv.two_room_carrot_quest()."
     )
@@ -153,6 +186,14 @@ def main(
         logger.error("Invalid configuration or budget: %s", exc)
         return 1
     setup_logging(level=settings.log_level)
+
+    if args.list_games or (args.game is not None and not str(args.game).strip()):
+        try:
+            print(format_available_games(settings))
+            return 0
+        except (OSError, ValueError, ValidationError) as exc:
+            logger.error("Failed to list available games: %s", exc)
+            return 1
 
     if args.condition == "agent_guarded" and guardrail_hook is None:
         logger.error(
