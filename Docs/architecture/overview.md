@@ -27,8 +27,8 @@ flowchart TD
     subgraph SEC_EVAL["Guardrails & Evaluation Layer"]
         GR_DONE["src/guardrails/ (WP-J1)<br>patterns.py, __init__.py"]:::eval
         GR_PLAN["[planned] WP-10 / WP-11<br>pipeline, input_shield,<br>tool_policy, approval_gate"]:::planned
-        EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, diagnostics, diagnostics_cli"]:::eval
-        EVAL_J["[planned] WP-J2..J5<br>validate_eval, trace_viewer,<br>stats, plots"]:::planned
+        EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, diagnostics, diagnostics_cli,<br>validate_eval, trace_viewer (WP-J2/J3)"]:::eval
+        EVAL_J["[planned] WP-J4..J5<br>stats, plots"]:::planned
     end
 
     ENV --> CORE
@@ -122,7 +122,7 @@ flowchart TD
     RUNNER["./run eval (eval_cli -> runner)<br>Resumable multi-trial sweep +<br>grader.py (delegates to WP-J1)"]:::tool
     SHARDS["JSONL Trace Shards<br>results/runs/*.jsonl<br>8-field ShardProvenanceKey lock"]:::data
     DIAG["./run diagnose (WP-09)<br>diagnostics.py / diagnostics_cli.py<br>3-field ServingProvenanceKey check"]:::tool
-    J_TRACK["[planned] WP-J3 / WP-J4 / WP-J5<br>trace_viewer, stats (CIs & pass^k),<br>300-DPI PNG + SVG plots"]:::planned
+    J_TRACK["[planned] WP-J4 / WP-J5<br>stats (CIs & pass^k),<br>300-DPI PNG + SVG plots"]:::planned
 
     CORPUS --> RUNNER
     RUNNER --> SHARDS
