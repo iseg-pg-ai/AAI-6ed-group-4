@@ -1,6 +1,6 @@
 # Architecture Overview (`AAI-6ed-group-4`)
 
-As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-09` and `WP-J1`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-10`–`WP-17`, `WP-J2`–`WP-J5`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
+As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-09`, `WP-J1`, and `WP-J2`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-10`–`WP-17`, `WP-J3`–`WP-J5`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
 
 ---
 
@@ -131,7 +131,7 @@ flowchart TD
 ```
 
 - **Single-Shard Resume Lock (`ShardProvenanceKey`, 8 fields in `src/evaluation/shard_store.py`):**
-  `(model, backend_tag, quantization, harness_kind, condition, round(temperature, 6), prompt_version, max_completion_tokens)` — prevents mixing incompatible runs on `--resume` and truncates partial corrupt trailing lines via `os.O_NOFOLLOW`.
+  `(model, backend_tag, quantization, harness_kind, condition, round(temperature, 6), prompt_version, budget_key)` — where `budget_key` locks all 5 `EpisodeBudget` fields (`max_steps, max_tokens, max_wall_seconds, max_retries_per_turn, max_completion_tokens`) to prevent mixing incompatible runs on `--resume` and truncates partial corrupt trailing lines via `os.O_NOFOLLOW`.
 - **Cross-Condition Analysis Lock (`ServingProvenanceKey`, 3 fields in `src/evaluation/shard_store.py`):**
   `(model, backend_tag, quantization)` enforced by `ensure_single_backend()` — allows comparing `baseline` vs. `agent_*` or `python` vs. `langgraph` while rejecting mixed-backend pooling (`MixedBackendError`).
 - **Sandbox & Secret Boundaries (`src/core/io.py`, `src/agent/tools.py`):**

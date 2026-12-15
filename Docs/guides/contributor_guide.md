@@ -6,7 +6,7 @@ Quick-reference guide for Group 4 contributors (Vítor, José, Raquel) and revie
 
 ## 1. 5-Minute Codebase Reading Order
 
-Read these 6 files in order to understand the entire end-to-end system:
+Read these 7 files in order to understand the entire end-to-end system:
 
 1. `src/core/types.py` & `src/core/io.py` — All frozen Pydantic v2 contracts (`GameSpec`, `EnvObservation`, tool args, `TurnTrace`, `EpisodeBudget`, `EpisodeTrace`) and symlink-safe JSONL/SHA-256 helpers.
 2. `src/env/protocol.py` — Typed `TextGameEnv` context-manager Protocol isolating `textworld`.

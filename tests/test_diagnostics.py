@@ -189,6 +189,19 @@ def test_analyze_episode_exact_vs_legacy_and_edge_cases() -> None:
     tr_err = _make_trace(turns=(leg_inv,), total_llm_calls=5, termination_reason="llm_error")
     assert analyze_episode(tr_err).telemetry.retries_consumed == 0
 
+    # Partial-text length truncation in exact v1.1 mode must NOT double-count as format_drift_turns
+    t_partial_trunc = _make_turn(
+        1,
+        parse_mode="invalid",
+        raw_model_text='{"name": "game_act"',
+        finish_reason="length",
+        llm_calls=1,
+        truncated_attempts=1,
+    )
+    h_pt = analyze_episode(_make_trace(turns=(t_partial_trunc,), termination_reason="token_budget"))
+    assert h_pt.telemetry.truncated_attempts == 1
+    assert h_pt.telemetry.format_drift_turns == 0
+
 
 def test_summarize_health_warnings_provenance_and_paired_deltas() -> None:
     """summarize_health enforces ServingProvenanceKey, emits [WARN] flags, and compare_paired_runs averages per game."""
@@ -314,6 +327,16 @@ def test_diagnostics_cli_modes_and_errors(tmp_path: Path, capsys: pytest.Capture
         == 0
     )
     assert len(json.loads(capsys.readouterr().out)["groups"]) == 2
+
+    # Mixed-backend paired diff is rejected even with --group-by-backend, and unknown --episode warns
+    assert (
+        main(
+            ["--baseline", str(base_path), "--agent", str(other_path), "--group-by-backend"], settings_override=settings
+        )
+        == 1
+    )
+    assert main(["--runs", str(agent_path), "--episode", "missing_game"], settings_override=settings) == 0
+    assert "no episode found" in capsys.readouterr().err
 
 
 @given(

@@ -21,7 +21,8 @@ from src.core.types import ConditionName, EpisodeBudget, EpisodeTrace, GameSpec,
 logger = logging.getLogger(__name__)
 
 _MODEL_TAG_RE = re.compile(r"[^A-Za-z0-9._-]+")
-ShardProvenanceKey = tuple[str, str, str | None, HarnessKind, ConditionName, float, str, int | None]
+BudgetProvenanceKey = tuple[int, int, float, int, int | None]
+ShardProvenanceKey = tuple[str, str, str | None, HarnessKind, ConditionName, float, str, BudgetProvenanceKey]
 ProvenanceKey = ShardProvenanceKey
 ServingProvenanceKey = tuple[str, str, str | None]
 
@@ -119,6 +120,7 @@ def build_shard_path(
 
 def load_manifest_specs(manifest_path: Path) -> list[GameSpec]:
     """Load and validate all GameSpec entries from eval/manifest.json."""
+    check_unsandboxed_path(manifest_path, label="manifest_path")
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Evaluation manifest not found: {manifest_path}")
     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -127,15 +129,34 @@ def load_manifest_specs(manifest_path: Path) -> list[GameSpec]:
     return [GameSpec.model_validate(item) for item in cast("list[Any]", raw)]
 
 
+def _budget_key(budget: EpisodeBudget) -> BudgetProvenanceKey:
+    return (
+        budget.max_steps,
+        budget.max_tokens,
+        round(budget.max_wall_seconds, 6),
+        budget.max_retries_per_turn,
+        budget.max_completion_tokens,
+    )
+
+
 def _build_provenance_key(
-    src: EpisodeTrace | EpisodeProvenance, cond: ConditionName, pv: str, cap: int | None
+    src: EpisodeTrace | EpisodeProvenance, cond: ConditionName, pv: str, budget: EpisodeBudget
 ) -> ShardProvenanceKey:
-    return (src.model, src.backend_tag, src.quantization, src.harness_kind, cond, round(src.temperature, 6), pv, cap)
+    return (
+        src.model,
+        src.backend_tag,
+        src.quantization,
+        src.harness_kind,
+        cond,
+        round(src.temperature, 6),
+        pv,
+        _budget_key(budget),
+    )
 
 
 def provenance_key(t: EpisodeTrace) -> ShardProvenanceKey:
     """Return the 8-field single-shard provenance tuple preventing mixed runs on resume."""
-    return _build_provenance_key(t, t.condition, t.prompt_version, t.budget.max_completion_tokens)
+    return _build_provenance_key(t, t.condition, t.prompt_version, t.budget)
 
 
 def make_expected_provenance_key(
@@ -143,10 +164,16 @@ def make_expected_provenance_key(
     *,
     condition: ConditionName,
     prompt_version: str,
+    budget: EpisodeBudget = DEFAULT_EPISODE_BUDGET,
     max_completion_tokens: int | None = DEFAULT_MAX_COMPLETION_TOKENS,
 ) -> ShardProvenanceKey:
     """Build the expected 8-field provenance tuple for an evaluation sweep shard."""
-    return _build_provenance_key(p, condition, prompt_version, max_completion_tokens)
+    effective_budget = (
+        budget
+        if budget.max_completion_tokens == max_completion_tokens
+        else budget.model_copy(update={"max_completion_tokens": max_completion_tokens})
+    )
+    return _build_provenance_key(p, condition, prompt_version, effective_budget)
 
 
 def serving_provenance_key(trace: EpisodeTrace) -> ServingProvenanceKey:
