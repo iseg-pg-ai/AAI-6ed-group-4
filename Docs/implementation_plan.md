@@ -62,7 +62,7 @@ Inherited from prior Group 4 repositories (`nlpg-6ed-group-4`, `tsf-6ed-group-4`
 
 ## 2. Target Repository Layout
 
-Files marked `[done]` exist as of `WP-09` / `WP-J4` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17` and `WP-J5`.
+Files marked `[done]` exist as of `WP-09` / `WP-J3` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17` and `WP-J4`–`WP-J5`.
 
 ```text
 AAI-6ed-group-4/

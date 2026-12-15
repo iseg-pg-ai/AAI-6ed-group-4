@@ -35,6 +35,7 @@ Read these files in order to understand the entire end-to-end system:
 | `./run eval --pilot --condition agent_structured` | Run the 6-game Check-in pilot sweep (`--overwrite` resets shard + `_qa.jsonl`) |
 | `./run diagnose --baseline <b.jsonl> --agent <a.jsonl>` | Deterministic execution-health & paired sanity diff |
 | `./run check-eval` | Validate the evaluation corpus manifest, hashes, and pairs |
+| `./run render-trace --run <run.jsonl> --only-failed` | Render failed JSONL episodes as Markdown with loop warnings |
 | `./run render-trace --help` | Render validated JSONL episodes as Markdown |
 | `./run analyze --help` | Generate statistical CSV and Markdown reports from evaluation shards |
 
