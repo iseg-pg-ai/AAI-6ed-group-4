@@ -62,7 +62,7 @@ Inherited from prior Group 4 repositories (`nlpg-6ed-group-4`, `tsf-6ed-group-4`
 
 ## 2. Target Repository Layout
 
-Files marked `[done]` exist as of `WP-09` / `WP-J3` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17` and `WP-J4`–`WP-J5`.
+Files marked `[done]` exist as of `WP-09` / `WP-J4` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17` and `WP-J5`.
 
 ```text
 AAI-6ed-group-4/
@@ -145,7 +145,8 @@ AAI-6ed-group-4/
 │       ├── diagnostics_cli.py       # [done]    WP-09 [Vítor]: Plain-ASCII/JSON formatting & './run diagnose' CLI
 │       ├── trace_viewer.py          # [done]    WP-J3 [José]: JSONL EpisodeTrace -> Markdown & loop detector
 │       ├── stats.py                 # [done]    WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
-│       ├── stats_aggregate.py       # [done]    WP-J4 [José]: task-wise condition/security aggregation
+│       ├── stats_aggregate.py       # [done]    WP-J4 [José]: split-stratified condition aggregation
+│       ├── stats_security.py        # [done]    WP-J4 [José]: security-matrix & decoy FPR aggregation
 │       ├── stats_cli.py             # [done]    WP-J4 [José]: './run analyze' CLI
 │       ├── stats_report.py          # [done]    WP-J4 [José]: CSV and Markdown report serialization
 │       └── plots.py                 # [pending] WP-J5 [José]: 300-DPI PNG + SVG publication charts
@@ -315,7 +316,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 | **WP-J1** | Pure security & text helpers (Inform 7 check, delimiter escaping, injection & canary detectors) | `WP-02` (`normalizers.py`) | Agentic security rules + `hypothesis` fuzzing | WP-01 | `src/guardrails/patterns.py`, `tests/test_guardrail_patterns.py` | M1/M2 (11–15 Dec) | done |
 | **WP-J2** | Eval manifest validator & corpus stats (`./run check-eval`) | `WP-03` (`golden_set.py`) + `WP-14` (`dataset_stats.py`) | Pydantic v2 JSON validation + SHA-256 + pair integrity | WP-01 | `src/evaluation/validate_eval.py`, `tests/test_validate_eval.py` | M1/M2 (12–16 Dec) | done |
 | **WP-J3** | JSONL trace-to-Markdown viewer & loop diagnostics (`./run render-trace`) | `cli_utils.py` + `argparse` | JSONL stream parsing + Markdown report + loop detection | WP-01 | `src/evaluation/trace_viewer.py`, `tests/test_trace_viewer.py` | M1/M2 (13–18 Dec) | done |
-| **WP-J4** | Statistical evaluation engine & report tables (`metrics.csv`, `security_matrix.csv`, `summary.md`) | `WP-13` (`scoring.py`) | Wilson 95% CI, paired bootstrap, `pass@k`/`pass^k`, mixed-backend guard | WP-01 | `src/evaluation/stats.py`, `src/evaluation/stats_aggregate.py`, `src/evaluation/stats_cli.py`, `src/evaluation/stats_report.py`, `tests/test_stats.py` | M2 (18–23 Dec) | done |
+| **WP-J4** | Statistical evaluation engine & report tables (`metrics.csv`, `security_matrix.csv`, `summary.md`) | `WP-13` (`scoring.py`) | Wilson 95% CI, paired bootstrap, `pass@k`/`pass^k`, mixed-backend guard | WP-01 | `src/evaluation/stats.py`, `src/evaluation/stats_aggregate.py`, `src/evaluation/stats_security.py`, `src/evaluation/stats_cli.py`, `src/evaluation/stats_report.py`, `tests/test_stats.py` | M2 (18–23 Dec) | done |
 | **WP-J5** | Publication chart generator (4 × 300-DPI PNG + SVG figures) | TSF plotting + `WP-J4` | Headless `matplotlib` (`Agg`) reproducible scientific plots | WP-J4 | `src/evaluation/plots.py`, `tests/test_plots.py` | M2 (23–27 Dec) | pending |
 
 ### 5.4 Parallel Execution Schedule (Dec 10 – Jan 4)
@@ -369,10 +370,10 @@ General rules valid for every package below (matching `CVGAI-6ed-group-4`):
 | WP | Reuse Directly From Existing Code | Integration Note |
 |---|---|---|
 | **WP-J1** (`patterns.py`) | `[done]` Uses exact `<untrusted_game_text>` tag from `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` (already delegated by `src/evaluation/grader.py`) and `sanitize_inform7_text`; `src/env/payloads.py` keeps its stricter ASCII/terminal-marker corpus wrapper. |
-| **WP-J2** (`validate_eval.py`) | Reuse `sha256_file` (`src/core/io.py`, re-exported by `src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
-| **WP-J3** (`trace_viewer.py`) | Reuse `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts (distinct from `./run diagnose` numeric telemetry). |
-| **WP-J4** (`stats.py`) | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Do **not** redefine `MixedBackendError`; owns Wilson/bootstrap CIs, `pass@k`/`pass^k`, and all `results/tables/*` outputs. |
-| **WP-J5** (`plots.py`) | Consume `WP-J4` tables/traces with headless `matplotlib.use("Agg")`. | Owns all 4 300-DPI PNG + SVG figures in `results/figures/`. |
+| **WP-J2** (`validate_eval.py`) | `[done]` Reuses `sha256_file` (`src/core/io.py`, re-exported by `src/env/corpus_spec.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
+| **WP-J3** (`trace_viewer.py`) | `[done]` Reuses `load_episode_traces` from `src/evaluation/shard_store.py`. | Owns `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts (distinct from `./run diagnose` numeric telemetry). |
+| **WP-J4** (`stats.py`) | `[done]` Imports `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Does **not** redefine `MixedBackendError`; owns Wilson/bootstrap CIs, `pass@k`/`pass^k`, split-stratified `metrics.csv`, `security_matrix.csv`, and `summary.md`. |
+| **WP-J5** (`plots.py`) | Consume `WP-J4` tables/traces with headless `matplotlib.use("Agg")`. | Owns all 4 300-DPI PNG + SVG figures in `results/figures/`; capability plots (`fig1`, `fig3`) must filter `row["split"] == "clean"`. |
 
 ---
 

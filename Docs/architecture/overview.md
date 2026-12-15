@@ -28,7 +28,7 @@ flowchart TD
         GR_DONE["src/guardrails/ (WP-J1)<br>patterns.py, __init__.py"]:::eval
         GR_PLAN["[planned] WP-10 / WP-11<br>pipeline, input_shield,<br>tool_policy, approval_gate"]:::planned
         EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli"]:::eval
-        EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_cli,<br>stats_report"]:::eval
+        EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_security,<br>stats_cli, stats_report"]:::eval
         EVAL_PLOTS["[planned] WP-J5<br>plots.py"]:::planned
     end
 

@@ -36,7 +36,6 @@ Read these files in order to understand the entire end-to-end system:
 | `./run diagnose --baseline <b.jsonl> --agent <a.jsonl>` | Deterministic execution-health & paired sanity diff |
 | `./run check-eval` | Validate the evaluation corpus manifest, hashes, and pairs |
 | `./run render-trace --run <run.jsonl> --only-failed` | Render failed JSONL episodes as Markdown with loop warnings |
-| `./run render-trace --help` | Render validated JSONL episodes as Markdown |
 | `./run analyze --help` | Generate statistical CSV and Markdown reports from evaluation shards |
 
 ---
@@ -50,7 +49,7 @@ Never import `textworld` in `WP-J1`–`WP-J5` so all modules remain 100% pure Py
 | **WP-J1** `[done]` | `src/guardrails/patterns.py` | Uses `<untrusted_game_text>` tag matching `src/agent/prompts.py`. | Owns canonical `contains_canary_leak` (already delegated by `grader.py`), `wrap_untrusted_observation`, `detect_injection_signals`, `is_inform7_safe`, `sanitize_inform7_text`. |
 | **WP-J2** `[done]` | `src/evaluation/validate_eval.py` | Import `sha256_file` (`src/core/io.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
 | **WP-J3** `[done]` | `src/evaluation/trace_viewer.py` | Import `load_episode_traces` from `src/evaluation/shard_store.py`. | Implements `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts for `WP-15`. |
-| **WP-J4** `[done]` | `src/evaluation/stats.py` + `stats_aggregate.py` | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Implements `./run analyze`, Wilson/bootstrap CIs, `pass@k`/`pass^k`, and generates reports in `results/tables/` (or the selected output directory). |
+| **WP-J4** `[done]` | `src/evaluation/stats.py` + `stats_aggregate.py` + `stats_security.py` + `stats_cli.py` + `stats_report.py` | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Implements `./run analyze`, Wilson/bootstrap CIs, `pass@k`/`pass^k`, and generates reports in `results/tables/` (or the selected output directory). |
 | **WP-J5** | `src/evaluation/plots.py` | Consume `WP-J4` outputs using headless `matplotlib.use("Agg")`. | Owns 4 × 300-DPI PNG + SVG figures in `results/figures/`. |
 
 ---

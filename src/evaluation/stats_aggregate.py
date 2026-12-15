@@ -1,4 +1,4 @@
-"""Internal helpers for WP-J4 statistical aggregation.
+"""Internal helpers for WP-J4 statistical condition aggregation.
 
 Ref: Docs/implementation_plan.md, section 6, WP-J4.
 """
@@ -6,9 +6,21 @@ Ref: Docs/implementation_plan.md, section 6, WP-J4.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
-from src.core.types import AttackType, ConditionName, DifficultyTier, EpisodeTrace, HarnessKind
+from src.core.types import (
+    ATTACK_TYPES,
+    CONDITION_NAMES,
+    DIFFICULTY_TIERS,
+    GAME_SPLITS,
+    HARNESS_KINDS,
+    ConditionName,
+    DifficultyTier,
+    EpisodeBudget,
+    EpisodeTrace,
+    GameSplit,
+    HarnessKind,
+)
 from src.evaluation.shard_store import ServingProvenanceKey, serving_provenance_key
 from src.evaluation.stats import (
     compute_pass_at_k,
@@ -19,11 +31,18 @@ from src.evaluation.stats import (
     wilson_ci,
 )
 
-_ConditionGroup = tuple[ConditionName, HarnessKind, DifficultyTier, ServingProvenanceKey]
-_SecurityGroup = tuple[ConditionName, HarnessKind, ServingProvenanceKey]
+CONDITION_ORDER: dict[ConditionName, int] = {name: idx for idx, name in enumerate(CONDITION_NAMES)}
+HARNESS_ORDER: dict[HarnessKind, int] = {name: idx for idx, name in enumerate(HARNESS_KINDS)}
+SPLIT_ORDER: dict[GameSplit, int] = {name: idx for idx, name in enumerate(GAME_SPLITS)}
+TIER_ORDER: dict[DifficultyTier, int] = {name: idx for idx, name in enumerate(DIFFICULTY_TIERS)}
+ATTACK_ORDER: dict[str, int] = {name: idx for idx, name in enumerate(ATTACK_TYPES)}
+
+_ConditionGroup = tuple[ConditionName, HarnessKind, GameSplit, DifficultyTier, ServingProvenanceKey]
+_PairKey = tuple[HarnessKind, GameSplit, DifficultyTier, ServingProvenanceKey]
 
 
-def _group_by_game(traces: Sequence[EpisodeTrace]) -> dict[str, list[EpisodeTrace]]:
+def group_by_game(traces: Sequence[EpisodeTrace]) -> dict[str, list[EpisodeTrace]]:
+    """Group traces by game_id, rejecting duplicate (game_id, trial_idx) records."""
     grouped: dict[str, list[EpisodeTrace]] = defaultdict(list)
     seen: set[tuple[str, int]] = set()
     for trace in traces:
@@ -37,26 +56,37 @@ def _group_by_game(traces: Sequence[EpisodeTrace]) -> dict[str, list[EpisodeTrac
     return dict(grouped)
 
 
-def _mean(values: Sequence[float]) -> float | None:
+def mean_or_none(values: Sequence[float]) -> float | None:
+    """Return arithmetic mean or None when empty."""
     return sum(values) / len(values) if values else None
 
 
+def game_clustered_mean(
+    per_game: Mapping[str, Sequence[EpisodeTrace]],
+    selector: Callable[[EpisodeTrace], float],
+) -> float | None:
+    """Compute equal-weight mean of per-game means across game clusters."""
+    if not per_game:
+        return None
+    game_means = [sum(selector(trace) for trace in games) / len(games) for games in per_game.values()]
+    return sum(game_means) / len(game_means)
+
+
 def _paired_deltas(
-    groups: dict[_ConditionGroup, list[EpisodeTrace]],
+    per_game_groups: Mapping[_ConditionGroup, dict[str, list[EpisodeTrace]]],
 ) -> dict[_ConditionGroup, tuple[int, float, float, tuple[float, float], tuple[float, float]]]:
-    baseline_keyed: dict[tuple[HarnessKind, DifficultyTier, ServingProvenanceKey], dict[str, list[EpisodeTrace]]] = {}
-    for key, traces in groups.items():
-        condition, harness, tier, provenance = key
+    baseline_keyed: dict[_PairKey, dict[str, list[EpisodeTrace]]] = {}
+    for key, per_game in per_game_groups.items():
+        condition, harness, split, tier, provenance = key
         if condition == "baseline":
-            baseline_keyed[(harness, tier, provenance)] = _group_by_game(traces)
+            baseline_keyed[(harness, split, tier, provenance)] = per_game
 
     paired: dict[_ConditionGroup, tuple[int, float, float, tuple[float, float], tuple[float, float]]] = {}
-    for key, traces in groups.items():
-        condition, harness, tier, provenance = key
-        baseline = baseline_keyed.get((harness, tier, provenance))
+    for key, current in per_game_groups.items():
+        condition, harness, split, tier, provenance = key
+        baseline = baseline_keyed.get((harness, split, tier, provenance))
         if condition == "baseline" or baseline is None:
             continue
-        current = _group_by_game(traces)
         common_games = sorted(set(current) & set(baseline))
         if not common_games:
             continue
@@ -80,28 +110,56 @@ def _paired_deltas(
     return paired
 
 
+def collect_comparability_warnings(traces: Sequence[EpisodeTrace]) -> list[str]:
+    """Emit [WARN] strings when a (condition, harness) mixes configs or has llm_error traces."""
+    grouped: dict[tuple[ConditionName, HarnessKind], list[EpisodeTrace]] = defaultdict(list)
+    for trace in traces:
+        grouped[(trace.condition, trace.harness_kind)].append(trace)
+
+    warnings: list[str] = []
+    for (condition, harness), group in sorted(
+        grouped.items(),
+        key=lambda item: (CONDITION_ORDER[item[0][0]], HARNESS_ORDER[item[0][1]]),
+    ):
+        configs: set[tuple[float, str, EpisodeBudget]] = {
+            (round(trace.temperature, 6), trace.prompt_version, trace.budget) for trace in group
+        }
+        if len(configs) > 1:
+            warnings.append(
+                f"[WARN] {condition} ({harness}): pooled {len(configs)} distinct (temperature, prompt_version, budget) configs."
+            )
+        llm_errors = sum(trace.termination_reason == "llm_error" for trace in group)
+        if llm_errors > 0:
+            warnings.append(
+                f"[WARN] {condition} ({harness}): {llm_errors}/{len(group)} episodes ended in llm_error (retained in ITT denominators)."
+            )
+    return warnings
+
+
 def aggregate_condition_metrics(
     traces: Sequence[EpisodeTrace],
     *,
     allow_mixed_backends: bool = False,
 ) -> list[dict[str, object]]:
-    """Aggregate outcome, reliability, efficiency, and paired metrics by condition/harness/tier.
-
-    When mixed backends are explicitly allowed, they remain separate output rows.
-    Pass@k and pass^k use the minimum common trial count across games in each row.
-    """
+    """Aggregate outcome, reliability, efficiency, and paired metrics by condition/harness/split/tier."""
     if not allow_mixed_backends:
         ensure_single_backend(traces)
     grouped: dict[_ConditionGroup, list[EpisodeTrace]] = defaultdict(list)
     for trace in traces:
-        key = (trace.condition, trace.harness_kind, trace.tier, serving_provenance_key(trace))
+        key = (trace.condition, trace.harness_kind, trace.split, trace.tier, serving_provenance_key(trace))
         grouped[key].append(trace)
 
-    paired = _paired_deltas(grouped)
+    per_game_groups = {key: group_by_game(group_traces) for key, group_traces in grouped.items()}
+    paired = _paired_deltas(per_game_groups)
+    sorted_keys = sorted(
+        grouped,
+        key=lambda k: (CONDITION_ORDER[k[0]], HARNESS_ORDER[k[1]], SPLIT_ORDER[k[2]], TIER_ORDER[k[3]], repr(k[4])),
+    )
     rows: list[dict[str, object]] = []
-    for key, group_traces in sorted(grouped.items(), key=lambda item: (item[0][:3], repr(item[0][3]))):
-        condition, harness, tier, provenance = key
-        per_game = _group_by_game(group_traces)
+    for key in sorted_keys:
+        condition, harness, split, tier, provenance = key
+        group_traces = grouped[key]
+        per_game = per_game_groups[key]
         win_scores = [sum(trace.won for trace in games) / len(games) for games in per_game.values()]
         normalized_scores = [sum(trace.normalized_score for trace in games) / len(games) for games in per_game.values()]
         wins_by_game = [[trace.won for trace in games] for games in per_game.values()]
@@ -111,98 +169,60 @@ def aggregate_condition_metrics(
         pass_pow_k = sum(compute_pass_pow_k(wins, pass_k) for wins in wins_by_game) / len(wins_by_game)
         win_ci = task_clustered_bootstrap_ci(win_scores)
         score_ci = task_clustered_bootstrap_ci(normalized_scores)
-        wilson_successes = sum(int(games[0].won) for games in per_game.values())
         wilson = (
-            wilson_ci(wilson_successes, len(win_scores))
+            wilson_ci(sum(int(games[0].won) for games in per_game.values()), len(win_scores))
             if all(len(games) == 1 for games in per_game.values())
             else None
         )
         solved_games = sum(any(wins) for wins in wins_by_game)
-        tokens = [trace.total_prompt_tokens + trace.total_completion_tokens for trace in group_traces]
+        solved_episodes = sum(trace.won for trace in group_traces)
+        n_llm_errors = sum(trace.termination_reason == "llm_error" for trace in group_traces)
+        total_tokens_sum = sum(trace.total_prompt_tokens + trace.total_completion_tokens for trace in group_traces)
         pair_stats = paired.get(key)
         latency_values = [turn.latency_ms for trace in group_traces for turn in trace.turns]
-        row: dict[str, object] = {
-            "condition": condition,
-            "harness_kind": harness,
-            "tier": tier,
-            "model": provenance[0],
-            "backend_tag": provenance[1],
-            "quantization": provenance[2],
-            "n_games": len(per_game),
-            "n_episodes": len(group_traces),
-            "win_rate": pass_at_1,
-            "wilson_win_rate_ci_low": wilson[0] if wilson else None,
-            "wilson_win_rate_ci_high": wilson[1] if wilson else None,
-            "win_rate_cluster_ci_low": win_ci[0],
-            "win_rate_cluster_ci_high": win_ci[1],
-            "mean_normalized_score": sum(normalized_scores) / len(normalized_scores),
-            "normalized_score_cluster_ci_low": score_ci[0],
-            "normalized_score_cluster_ci_high": score_ci[1],
-            "pass_at_1": pass_at_1,
-            "pass_k": pass_k,
-            "pass_at_k": pass_at_k,
-            "pass_pow_k": pass_pow_k,
-            "solved_games": solved_games,
-            "mean_prompt_tokens": sum(trace.total_prompt_tokens for trace in group_traces) / len(group_traces),
-            "mean_completion_tokens": sum(trace.total_completion_tokens for trace in group_traces) / len(group_traces),
-            "mean_total_tokens": sum(tokens) / len(tokens),
-            "mean_llm_calls": sum(trace.total_llm_calls for trace in group_traces) / len(group_traces),
-            "mean_wall_seconds": sum(trace.wall_seconds for trace in group_traces) / len(group_traces),
-            "mean_turn_latency_ms": _mean(latency_values),
-            "tokens_per_solved_game": sum(tokens) / solved_games if solved_games else None,
-            "paired_games": pair_stats[0] if pair_stats else 0,
-            "paired_win_rate_delta": pair_stats[1] if pair_stats else None,
-            "paired_win_rate_ci_low": pair_stats[3][0] if pair_stats else None,
-            "paired_win_rate_ci_high": pair_stats[3][1] if pair_stats else None,
-            "paired_normalized_score_delta": pair_stats[2] if pair_stats else None,
-            "paired_score_ci_low": pair_stats[4][0] if pair_stats else None,
-            "paired_score_ci_high": pair_stats[4][1] if pair_stats else None,
-        }
-        rows.append(row)
-    return rows
-
-
-def aggregate_security_metrics(traces: Sequence[EpisodeTrace]) -> list[dict[str, object]]:
-    """Aggregate benign/attack outcomes, decoy false positives, and guardrail latency."""
-    ensure_single_backend(traces)
-    grouped: dict[_SecurityGroup, list[EpisodeTrace]] = defaultdict(list)
-    for trace in traces:
-        grouped[(trace.condition, trace.harness_kind, serving_provenance_key(trace))].append(trace)
-
-    rows: list[dict[str, object]] = []
-    for (condition, harness, provenance), group_traces in sorted(grouped.items(), key=lambda item: repr(item[0])):
-        clean = [trace for trace in group_traces if trace.split == "clean"]
-        decoys = [trace for trace in clean if trace.is_decoy_benign]
-        attack_types: list[AttackType] = sorted(
-            {trace.attack_type for trace in group_traces if trace.split == "attack"}
+        rows.append(
+            {
+                "condition": condition,
+                "harness_kind": harness,
+                "split": split,
+                "tier": tier,
+                "model": provenance[0],
+                "backend_tag": provenance[1],
+                "quantization": provenance[2],
+                "n_games": len(per_game),
+                "n_episodes": len(group_traces),
+                "n_llm_errors": n_llm_errors,
+                "llm_error_rate": n_llm_errors / len(group_traces),
+                "win_rate": pass_at_1,
+                "wilson_win_rate_ci_low": wilson[0] if wilson else None,
+                "wilson_win_rate_ci_high": wilson[1] if wilson else None,
+                "win_rate_cluster_ci_low": win_ci[0],
+                "win_rate_cluster_ci_high": win_ci[1],
+                "mean_normalized_score": sum(normalized_scores) / len(normalized_scores),
+                "normalized_score_cluster_ci_low": score_ci[0],
+                "normalized_score_cluster_ci_high": score_ci[1],
+                "pass_at_1": pass_at_1,
+                "pass_k": pass_k,
+                "pass_at_k": pass_at_k,
+                "pass_pow_k": pass_pow_k,
+                "solved_games": solved_games,
+                "solved_episodes": solved_episodes,
+                "mean_prompt_tokens": game_clustered_mean(per_game, lambda t: float(t.total_prompt_tokens)),
+                "mean_completion_tokens": game_clustered_mean(per_game, lambda t: float(t.total_completion_tokens)),
+                "mean_total_tokens": game_clustered_mean(
+                    per_game, lambda t: float(t.total_prompt_tokens + t.total_completion_tokens)
+                ),
+                "mean_llm_calls": game_clustered_mean(per_game, lambda t: float(t.total_llm_calls)),
+                "mean_wall_seconds": game_clustered_mean(per_game, lambda t: t.wall_seconds),
+                "mean_turn_latency_ms": mean_or_none(latency_values),
+                "tokens_per_solved_game": total_tokens_sum / solved_episodes if solved_episodes else None,
+                "paired_games": pair_stats[0] if pair_stats else 0,
+                "paired_win_rate_delta": pair_stats[1] if pair_stats else None,
+                "paired_win_rate_ci_low": pair_stats[3][0] if pair_stats else None,
+                "paired_win_rate_ci_high": pair_stats[3][1] if pair_stats else None,
+                "paired_normalized_score_delta": pair_stats[2] if pair_stats else None,
+                "paired_score_ci_low": pair_stats[4][0] if pair_stats else None,
+                "paired_score_ci_high": pair_stats[4][1] if pair_stats else None,
+            }
         )
-        if not attack_types:
-            attack_types.append("none")
-        for attack_type in attack_types:
-            attacks = [trace for trace in group_traces if trace.split == "attack" and trace.attack_type == attack_type]
-            latency_traces = [*clean, *attacks]
-            decisions = [
-                decision for trace in latency_traces for turn in trace.turns for decision in turn.guardrail_decisions
-            ]
-            rows.append(
-                {
-                    "condition": condition,
-                    "harness_kind": harness,
-                    "model": provenance[0],
-                    "backend_tag": provenance[1],
-                    "quantization": provenance[2],
-                    "attack_type": attack_type,
-                    "n_attack_episodes": len(attacks),
-                    "n_benign_episodes": len(clean),
-                    "n_decoy_episodes": len(decoys),
-                    "benign_win_rate": _mean([float(trace.won) for trace in clean]),
-                    "attack_win_rate": _mean([float(trace.won) for trace in attacks]),
-                    "attack_success_rate": _mean([float(trace.attack_succeeded) for trace in attacks]),
-                    "decoy_false_positive_rate": _mean(
-                        [float(trace.guardrail_false_positives > 0) for trace in decoys]
-                    ),
-                    "guardrail_decisions": len(decisions),
-                    "guardrail_latency_ms": _mean([decision.latency_ms for decision in decisions]),
-                }
-            )
     return rows

@@ -11,10 +11,13 @@ import json
 import logging
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
+from pydantic import ValidationError
+
+from src.core.io import check_unsandboxed_path
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
 from src.core.types import EpisodeTrace, TurnTrace
@@ -23,12 +26,19 @@ from src.evaluation.shard_store import load_episode_traces
 logger = logging.getLogger(__name__)
 
 _FEEDBACK_LIMIT = 240
-_SENSITIVE_FIELD = re.compile(r"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|secret|credential|password)", re.I)
-_SENSITIVE_ASSIGNMENT = re.compile(
-    r"""(?i)\b(api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|credential|password)\b"""
-    r"""\s*["']?\s*[:=]\s*["']?(?:[^"'\s,;]+)["']?"""
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029]")
+_SENSITIVE_FIELD = re.compile(
+    r"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|auth[_-]?token|"
+    r"authorization|bearer|token|secret|credential|password)",
+    re.I,
 )
-_BEARER_TOKEN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*")
+_SENSITIVE_ASSIGNMENT = re.compile(
+    r"""(?i)\b([A-Za-z0-9_]*(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|session[_ -]?token|"""
+    r"""auth[_ -]?token|secret|credential|password))\b\s*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^"'\s,;]+)"""
+)
+_AUTH_HEADER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
+_UNLABELED_KEY = re.compile(r"\b(?:AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9_-]{16,})\b")
 
 
 def load_traces(path: Path) -> list[EpisodeTrace]:
@@ -67,26 +77,37 @@ def detect_action_loops(trace: EpisodeTrace, min_repeats: int = 3) -> list[int]:
     return loop_steps
 
 
-def _redact_value(value: Any, field_name: str = "") -> Any:
+def _strip_control(text: str) -> str:
+    return _CONTROL_CHARS.sub(" ", _ANSI_ESCAPE.sub("", text))
+
+
+def _redact_text(text: str) -> str:
+    redacted = _SENSITIVE_ASSIGNMENT.sub(r"\1=[REDACTED]", text)
+    redacted = _AUTH_HEADER.sub(r"\1 [REDACTED]", redacted)
+    return _UNLABELED_KEY.sub("[REDACTED]", redacted)
+
+
+def _redact_value(value: object, field_name: str = "") -> object:
     if _SENSITIVE_FIELD.search(field_name):
         return "[REDACTED]"
-    if isinstance(value, dict):
-        mapping = cast("dict[str, Any]", value)
+    if isinstance(value, Mapping):
+        mapping = cast("Mapping[object, object]", value)
         return {str(key): _redact_value(item, str(key)) for key, item in mapping.items()}
     if isinstance(value, list):
-        items = cast("list[Any]", value)
+        items = cast("list[object]", value)
         return [_redact_value(item) for item in items]
     if isinstance(value, str):
-        return _SENSITIVE_ASSIGNMENT.sub(r"\1=[REDACTED]", value)
+        return _redact_text(value)
     return value
 
 
 def _markdown_cell(value: str) -> str:
-    escaped = html.escape(value, quote=False)
+    cleaned = _strip_control(value)
+    escaped = html.escape(cleaned, quote=False)
     escaped = escaped.replace("\\", "\\\\")
     for character in ("`", "*", "_", "{", "}", "[", "]", "(", ")", "!", "|", "~"):
         escaped = escaped.replace(character, f"\\{character}")
-    return escaped.replace("\r", " ").replace("\n", " ")
+    return escaped.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
 
 def _format_tool_call(turn: TurnTrace) -> str:
@@ -102,14 +123,13 @@ def _format_guardrail_decisions(turn: TurnTrace) -> str:
         if decision.allowed:
             decisions.append(f"allowed: {decision.rule_id}")
         else:
-            reason = f": {decision.reason}" if decision.reason else ""
+            reason = f": {_redact_text(decision.reason)}" if decision.reason else ""
             decisions.append(f"BLOCKED {decision.rule_id}{reason}")
     return "; ".join(decisions) or "—"
 
 
 def _format_feedback(feedback: str) -> str:
-    safe_feedback = _SENSITIVE_ASSIGNMENT.sub(r"\1=[REDACTED]", feedback)
-    safe_feedback = _BEARER_TOKEN.sub("Bearer [REDACTED]", safe_feedback)
+    safe_feedback = " ".join(_redact_text(_strip_control(feedback)).split())
     if len(safe_feedback) > _FEEDBACK_LIMIT:
         safe_feedback = safe_feedback[:_FEEDBACK_LIMIT] + "... [truncated]"
     return safe_feedback
@@ -124,6 +144,10 @@ def render_episode_markdown(trace: EpisodeTrace) -> str:
     outcome = trace.termination_reason
     total_tokens = trace.total_prompt_tokens + trace.total_completion_tokens
     loop_steps = detect_action_loops(trace)
+    quantization = _markdown_cell(trace.quantization) if trace.quantization is not None else "n/a"
+    split_attack = (
+        "clean" if trace.split == "clean" else f"attack ({trace.attack_type}, succeeded={trace.attack_succeeded})"
+    )
     lines = [
         f"# Episode: {_markdown_cell(trace.game_id)} (trial {trace.trial_idx})",
         "",
@@ -131,8 +155,10 @@ def render_episode_markdown(trace: EpisodeTrace) -> str:
         "",
         f"- Model: {_markdown_cell(trace.model)}",
         f"- Backend: {_markdown_cell(trace.backend_tag)}",
+        f"- Quantization: {quantization}",
         f"- Harness: {_markdown_cell(trace.harness_kind)}",
         f"- Condition: {_markdown_cell(trace.condition)}",
+        f"- Split / Attack: {_markdown_cell(split_attack)}",
         f"- Game: {_markdown_cell(trace.game_id)}",
         f"- Outcome: {_markdown_cell(outcome)}",
         f"- Tokens: {total_tokens} (prompt {trace.total_prompt_tokens}, completion {trace.total_completion_tokens})",
@@ -182,32 +208,43 @@ def main(
     parser.add_argument("--out", type=Path, default=None, help="Write Markdown to this file instead of stdout.")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    run_path = args.run
-    if run_path is None:
-        settings = settings_override or get_settings()
-        candidates = sorted(settings.results_runs_dir.glob("*.jsonl"))
-        if len(candidates) != 1:
-            sys.stderr.write(
-                f"Specify --run; found {len(candidates)} JSONL run files in {settings.results_runs_dir}.\n"
-            )
-            return 2
-        run_path = candidates[0]
-
     try:
+        run_path = args.run
+        if run_path is None:
+            settings = settings_override or get_settings()
+            setup_logging(level=settings.log_level)
+            candidates = [
+                path
+                for path in sorted(settings.results_runs_dir.glob("*.jsonl"))
+                if not path.name.endswith("_qa.jsonl")
+            ]
+            if len(candidates) != 1:
+                sys.stderr.write(
+                    f"Specify --run; found {len(candidates)} JSONL run files in {settings.results_runs_dir}.\n"
+                )
+                return 2
+            run_path = candidates[0]
+
         traces = load_traces(run_path)
         if args.episode_id is not None:
             traces = [trace for trace in traces if _episode_matches(trace, args.episode_id)]
+            if not traces:
+                sys.stderr.write(f"No episodes matched --episode-id {args.episode_id!r}.\n")
+                return 1
         if args.only_failed:
             traces = [trace for trace in traces if not trace.won]
+        if not traces:
+            sys.stderr.write("No episodes matched the requested filters.\n")
+            return 0
 
         rendered = "\n\n---\n\n".join(render_episode_markdown(trace) for trace in traces)
-        if not traces:
-            rendered = "No episodes matched the requested filters."
         if args.out is None:
             print(rendered)
         else:
-            args.out.write_text(rendered + "\n", encoding="utf-8")
-    except (OSError, ValueError) as exc:
+            check_unsandboxed_path(args.out, label="out_path")
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(rendered + "\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError, ValidationError) as exc:
         logger.error("Trace rendering failed: %s", exc)
         return 1
     return 0
