@@ -16,6 +16,7 @@ Read these files in order to understand the entire end-to-end system:
 6. `src/evaluation/diagnostics.py` — Deterministic WP-09 execution-health telemetry (`./run diagnose`).
 7. `src/evaluation/validate_eval.py` — WP-J2 evaluation manifest, artifact hash, and clean/attack pair validation (`./run check-eval`).
 8. `src/evaluation/trace_viewer.py` and `src/evaluation/stats.py` — WP-J3 trace reports (`./run render-trace`) and WP-J4 statistical analysis (`./run analyze`).
+9. `src/evaluation/plots.py` — WP-J5 publication charts through `generate_all_figures()`.
 
 ---
 
@@ -38,6 +39,7 @@ Read these files in order to understand the entire end-to-end system:
 | `./run render-trace --run <run.jsonl> --only-failed` | Render failed JSONL episodes as Markdown with loop warnings |
 | `./run render-trace --help` | Render validated JSONL episodes as Markdown |
 | `./run analyze --help` | Generate statistical CSV and Markdown reports from evaluation shards |
+| `generate_all_figures(traces, output_dir)` | Generate the four WP-J5 PNG/SVG figure pairs |
 
 ---
 
@@ -51,7 +53,7 @@ Never import `textworld` in `WP-J1`–`WP-J5` so all modules remain 100% pure Py
 | **WP-J2** `[done]` | `src/evaluation/validate_eval.py` | Import `sha256_file` (`src/core/io.py`) and `GameSpec` (`src/core/types.py`). | Owns `./run check-eval` manifest, SHA-256, clean/attack pair integrity, and corpus summary. |
 | **WP-J3** `[done]` | `src/evaluation/trace_viewer.py` | Import `load_episode_traces` from `src/evaluation/shard_store.py`. | Implements `./run render-trace`, `detect_action_loops()`, and narrative Markdown transcripts for `WP-15`. |
 | **WP-J4** `[done]` | `src/evaluation/stats.py` + `stats_aggregate.py` | Import `MixedBackendError`, `ServingProvenanceKey`, `serving_provenance_key`, `ensure_single_backend`, and `load_episode_traces` from `src/evaluation/shard_store.py`. | Implements `./run analyze`, Wilson/bootstrap CIs, `pass@k`/`pass^k`, and generates reports in `results/tables/` (or the selected output directory). |
-| **WP-J5** | `src/evaluation/plots.py` | Consume `WP-J4` outputs using headless `matplotlib.use("Agg")`. | Owns 4 × 300-DPI PNG + SVG figures in `results/figures/`. |
+| **WP-J5** `[done]` | `src/evaluation/plots.py` | Consume `WP-J4` metrics/traces using headless `matplotlib.use("Agg")`. | `generate_all_figures()` writes four 300-DPI PNG + SVG pairs to the supplied output directory; no dedicated CLI task is defined. |
 
 ---
 

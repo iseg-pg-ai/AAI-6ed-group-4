@@ -26,8 +26,8 @@ cp .env.example .env   # set COURSE_MODEL, COURSE_BASE_URL, COURSE_API_KEY
 
 ## Current Status
 
-- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-J1`, `WP-J2`, `WP-J3`, `WP-J4`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07`, `WP-08` (including committed 6-game Check-in pilot shards under `results/runs/`), plus `WP-09` execution-health diagnostics (`src/evaluation/diagnostics.py`, `src/evaluation/diagnostics_cli.py` / `./run diagnose`) and the stratified 10-game `eval/manual_audit.csv` template. WP-J2 adds `src/evaluation/validate_eval.py` / `./run check-eval` for manifest schema, artifact hashes, clean/attack pair integrity, and corpus summaries. WP-J3 adds `src/evaluation/trace_viewer.py` / `./run render-trace` for JSONL-to-Markdown transcripts and loop warnings. WP-J4 adds `src/evaluation/stats.py` / `./run analyze` for confidence intervals, pass@k/pass^k metrics, and code-generated CSV/Markdown reports; aggregation internals live in `stats_aggregate.py`. Both `StatelessBaseline` and `ReActAgent` share `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`PROMPT_VERSION = "v1.1"`) with attempt-level truncation telemetry and 2-tier provenance locking (`ShardProvenanceKey` + `ServingProvenanceKey`).
-- **Planned (`WP-09` human audit completion, `WP-10` – `WP-17` & `WP-J5`)**: Complete human verdicts in `eval/manual_audit.csv` + Check-in status (`WP-09`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), José's remaining pure-Python track (`WP-J5`: publication plots), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
+- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-J1`, `WP-J2`, `WP-J3`, `WP-J4`, `WP-J5`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07`, `WP-08` (including committed 6-game Check-in pilot shards under `results/runs/`), plus `WP-09` execution-health diagnostics (`src/evaluation/diagnostics.py`, `src/evaluation/diagnostics_cli.py` / `./run diagnose`) and the stratified 10-game `eval/manual_audit.csv` template. WP-J2 adds `src/evaluation/validate_eval.py` / `./run check-eval` for manifest schema, artifact hashes, clean/attack pair integrity, and corpus summaries. WP-J3 adds `src/evaluation/trace_viewer.py` / `./run render-trace` for JSONL-to-Markdown transcripts and loop warnings. WP-J4 adds `src/evaluation/stats.py` / `./run analyze` for confidence intervals, pass@k/pass^k metrics, and code-generated CSV/Markdown reports; aggregation internals live in `stats_aggregate.py`. WP-J5 adds `src/evaluation/plots.py` / `generate_all_figures()` for four headless charts, each saved as 300-DPI PNG and SVG. Both `StatelessBaseline` and `ReActAgent` share `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`PROMPT_VERSION = "v1.1"`) with attempt-level truncation telemetry and 2-tier provenance locking (`ShardProvenanceKey` + `ServingProvenanceKey`).
+- **Planned (`WP-09` human audit completion and `WP-10` – `WP-17`)**: Complete human verdicts in `eval/manual_audit.csv` + Check-in status (`WP-09`), layered guardrails (`WP-10`–`WP-11`), thin LangGraph `StateGraph` parity harness (`WP-11b`), failure taxonomy, architecture diagrams, <= 5-page report, and clean-room `final` tag audit.
 
 ---
 
@@ -127,7 +127,7 @@ uv run pre-commit install
 
 ---
 
-## Daily Contributor Workflow (`WP-J5`, `WP-J3` / `WP-J4` Merged)
+## Daily Contributor Workflow (`WP-J1` – `WP-J5` Complete)
 
 Every package in José's track (`Docs/implementation_plan.md`, section 6) is pure Python, depends only on `WP-01`, and follows the same 4-step workflow as `CVGAI-6ed-group-4`:
 
@@ -220,5 +220,5 @@ Both `./run play` and `./run eval` stream clean final summaries to `stdout` and 
 See [`Docs/implementation_plan.md`](Docs/implementation_plan.md) (sections 5–6) for the full `WP-00`–`WP-17` and `WP-J1`–`WP-J5` roadmap:
 
 - **Check-in (Sun, 13 Dec 2026)**: `WP-00` – `WP-09` (frozen `.z8` eval suite, baseline, ReAct agent, plain-Python harness, offline tests, 6-game pilot run, and line-by-line trace reading).
-- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` + `WP-J5` (`WP-J2` manifest validator, `WP-J3` trace viewer, and `WP-J4` statistics are complete; remaining work includes layered defenses, standard + adaptive attacks, thin LangGraph `StateGraph`, full controlled GPU sweep, publication plots, and team failure taxonomy).
+- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` (`WP-J2` manifest validator, `WP-J3` trace viewer, `WP-J4` statistics, and `WP-J5` publication charts are complete; remaining work includes layered defenses, standard + adaptive attacks, thin LangGraph `StateGraph`, full controlled GPU sweep, and team failure taxonomy).
 - **Final Submission (Mon, 4 Jan 2027)**: `WP-16` – `WP-17` (C4/architecture diagrams, <= 5-page A4 report + required statements, clean-room quick-start audit, tagged `final`).
