@@ -51,6 +51,7 @@ eval = "python -m src.evaluation.eval_cli"
 diagnose = "python -m src.evaluation.diagnostics_cli"
 check-eval = "python -m src.evaluation.validate_eval"
 render-trace = "python -m src.evaluation.trace_viewer"
+analyze = "python -m src.evaluation.stats"
 
 check = ["format", "lint", "typecheck", "test"]
 check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"

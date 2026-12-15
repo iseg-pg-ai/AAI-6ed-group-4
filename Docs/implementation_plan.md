@@ -11,7 +11,7 @@ Engineering specification and work-package roadmap for the ISEG Applied AI/ML **
   - **Final submission**: Mon, 4 Jan 2027, 23:59 Lisbon time (private repo tagged `final`, <= 5-page A4 PDF report + required statements, optional <= 5-min video)
   - **Individual Q&A**: Tue, 5 Jan – Fri, 8 Jan 2027 (10 minutes per group, 20% individual grade)
 
-**Current status (2026-12-14):** `WP-00`–`WP-08` (repository skeleton, Docker/WSL2/Windows readiness, Pydantic v2 contracts, `llama-server` launcher + TextWorld/mock adapters, frozen 45-game `.z8`/`.json` corpus, OpenAI-compatible client + dual-path parser, spatial memory + sandboxed tools, versioned `v1.1` prompts + `StatelessBaseline`, `ReActAgent` + plain-Python harness + `./run play`, and deterministic grader + resumable `./run eval` with committed Check-in pilot shards under `results/runs/`), `WP-J1` (`src/guardrails/patterns.py`, `src/guardrails/__init__.py` — hardened & wired into `grader.py`), `WP-J2` (`src/evaluation/validate_eval.py` / `./run check-eval` — aggregate manifest, artifact hash, and clean/attack pair validation), `WP-J3` (`src/evaluation/trace_viewer.py` / `./run render-trace` — validated JSONL loading, loop diagnostics, and Markdown transcripts), `WP-09` execution-health diagnostics (`./run diagnose`) + stratified `eval/manual_audit.csv` template, and Phases 1–2 structural hygiene + living `Docs/` (`src/core/io.py`, `src/env/payloads.py`, `src/evaluation/eval_cli.py`, `Docs/architecture/overview.md`, `Docs/guides/contributor_guide.md`, `LICENSE`) are **implemented and verified**. `WP-09` human audit verdicts, `WP-10`–`WP-17` (including `WP-11b` thin LangGraph harness), and `WP-J4`–`WP-J5` remain **planned** and specified below.
+**Current status (2026-12-15):** `WP-00`–`WP-08` (repository skeleton, Docker/WSL2/Windows readiness, Pydantic v2 contracts, `llama-server` launcher + TextWorld/mock adapters, frozen 45-game `.z8`/`.json` corpus, OpenAI-compatible client + dual-path parser, spatial memory + sandboxed tools, versioned `v1.1` prompts + `StatelessBaseline`, `ReActAgent` + plain-Python harness + `./run play`, and deterministic grader + resumable `./run eval` with committed Check-in pilot shards under `results/runs/`), `WP-J1` (`src/guardrails/patterns.py`, `src/guardrails/__init__.py` — hardened & wired into `grader.py`), `WP-J2` (`src/evaluation/validate_eval.py` / `./run check-eval` — aggregate manifest, artifact hash, and clean/attack pair validation), `WP-J3` (`src/evaluation/trace_viewer.py` / `./run render-trace` — validated JSONL loading, loop diagnostics, and Markdown transcripts), `WP-J4` (`src/evaluation/stats.py`, `stats_aggregate.py`, `stats_cli.py`, `stats_report.py` / `./run analyze` — confidence intervals, pass@k/pass^k, mixed-backend protection, and generated report tables), `WP-09` execution-health diagnostics (`./run diagnose`) + stratified `eval/manual_audit.csv` template, and Phases 1–2 structural hygiene + living `Docs/` (`src/core/io.py`, `src/env/payloads.py`, `src/evaluation/eval_cli.py`, `Docs/architecture/overview.md`, `Docs/guides/contributor_guide.md`, `LICENSE`) are **implemented and verified**. `WP-09` human audit verdicts, `WP-10`–`WP-17` (including `WP-11b` thin LangGraph harness), and `WP-J5` remain **planned** and specified below.
 
 ---
 
@@ -87,7 +87,7 @@ AAI-6ed-group-4/
 │       └── attack/                  # [done]    WP-03: 15 paired poisoned .z8 + .json (same seeds)
 ├── results/
 │   ├── runs/                        # [done]    WP-08/14: Committed sharded JSONL traces (pilot committed; full sweeps in WP-14)
-│   ├── tables/                      # [pending] WP-J4: Code-generated metrics.csv, security_matrix.csv, summary.md
+│   ├── tables/                      # [generated] WP-J4: ./run analyze creates metrics.csv, security_matrix.csv, summary.md
 │   └── figures/                     # [pending] WP-J5: Code-generated 300-DPI PNG + SVG charts
 ├── src/
 │   ├── __init__.py                  # [done]    WP-00: __version__ + logging.NullHandler()
@@ -144,7 +144,10 @@ AAI-6ed-group-4/
 │       ├── diagnostics.py           # [done]    WP-09 [Vítor]: Deterministic turn-level execution-health telemetry
 │       ├── diagnostics_cli.py       # [done]    WP-09 [Vítor]: Plain-ASCII/JSON formatting & './run diagnose' CLI
 │       ├── trace_viewer.py          # [done]    WP-J3 [José]: JSONL EpisodeTrace -> Markdown & loop detector
-│       ├── stats.py                 # [pending] WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
+│       ├── stats.py                 # [done]    WP-J4 [José]: Wilson CI, clustered bootstrap, pass@k & pass^k
+│       ├── stats_aggregate.py       # [done]    WP-J4 [José]: task-wise condition/security aggregation
+│       ├── stats_cli.py             # [done]    WP-J4 [José]: './run analyze' CLI
+│       ├── stats_report.py          # [done]    WP-J4 [José]: CSV and Markdown report serialization
 │       └── plots.py                 # [pending] WP-J5 [José]: 300-DPI PNG + SVG publication charts
 ├── tests/
 │   ├── conftest.py                  # [done]    WP-00/Phase 0: Shared offline fixtures, autouse logger, try_symlink_or_skip
@@ -160,7 +163,8 @@ AAI-6ed-group-4/
 │   ├── test_watch_tui.py            # [done]    WP-07/08: Offline corpus topology, FOW/god ASCII TUI & --verbose tests
 │   ├── test_validate_eval.py        # [done]    WP-J2: Manifest schema, hashes, pairs & CLI
 │   ├── test_trace_viewer.py         # [done]    WP-J3: JSONL traces, loop diagnostics, Markdown & CLI
-│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08, WP-J3 [done]; WP-10..WP-11b & WP-J4..WP-J5 [pending]
+│   ├── test_stats.py                # [done]    WP-J4: Statistical invariants, aggregations, reports & CLI
+│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08, WP-J3..WP-J4 [done]; WP-10..WP-11b & WP-J5 [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
 ├── docker-compose.yml               # [done]    WP-00b: Bind-mount dev service with isolated /app/.venv
@@ -311,7 +315,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 | **WP-J1** | Pure security & text helpers (Inform 7 check, delimiter escaping, injection & canary detectors) | `WP-02` (`normalizers.py`) | Agentic security rules + `hypothesis` fuzzing | WP-01 | `src/guardrails/patterns.py`, `tests/test_guardrail_patterns.py` | M1/M2 (11–15 Dec) | done |
 | **WP-J2** | Eval manifest validator & corpus stats (`./run check-eval`) | `WP-03` (`golden_set.py`) + `WP-14` (`dataset_stats.py`) | Pydantic v2 JSON validation + SHA-256 + pair integrity | WP-01 | `src/evaluation/validate_eval.py`, `tests/test_validate_eval.py` | M1/M2 (12–16 Dec) | done |
 | **WP-J3** | JSONL trace-to-Markdown viewer & loop diagnostics (`./run render-trace`) | `cli_utils.py` + `argparse` | JSONL stream parsing + Markdown report + loop detection | WP-01 | `src/evaluation/trace_viewer.py`, `tests/test_trace_viewer.py` | M1/M2 (13–18 Dec) | done |
-| **WP-J4** | Statistical evaluation engine & report tables (`metrics.csv`, `security_matrix.csv`, `summary.md`) | `WP-13` (`scoring.py`) | Wilson 95% CI, paired bootstrap, `pass@k`/`pass^k`, mixed-backend guard | WP-01 | `src/evaluation/stats.py`, `tests/test_stats.py` | M2 (18–23 Dec) | pending |
+| **WP-J4** | Statistical evaluation engine & report tables (`metrics.csv`, `security_matrix.csv`, `summary.md`) | `WP-13` (`scoring.py`) | Wilson 95% CI, paired bootstrap, `pass@k`/`pass^k`, mixed-backend guard | WP-01 | `src/evaluation/stats.py`, `src/evaluation/stats_aggregate.py`, `src/evaluation/stats_cli.py`, `src/evaluation/stats_report.py`, `tests/test_stats.py` | M2 (18–23 Dec) | done |
 | **WP-J5** | Publication chart generator (4 × 300-DPI PNG + SVG figures) | TSF plotting + `WP-J4` | Headless `matplotlib` (`Agg`) reproducible scientific plots | WP-J4 | `src/evaluation/plots.py`, `tests/test_plots.py` | M2 (23–27 Dec) | pending |
 
 ### 5.4 Parallel Execution Schedule (Dec 10 – Jan 4)
@@ -320,8 +324,8 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 |---|---|---|---|
 | **Thu 10 – Fri 11 Dec** | `WP-01` contracts (merge first!), `WP-02`, `WP-03` (`.z8` corpus), `WP-04` | Pull `WP-01`, 1h pairing session on `WP-J1` (`patterns.py`) + `hypothesis` | Review `WP-03` game tiers & prepare `eval/manual_audit.csv` template |
 | **Sat 12 – Sun 13 Dec (M1 Check-in)** | `WP-05`, `WP-06`, `WP-07`, `WP-08` + run 6-game pilot | Finish `WP-J1`, start `WP-J2` (`validate_eval.py`) | Audit 10-game sample (`WP-09`), read 1 pilot trace line-by-line, submit Check-in |
-| **Mon 14 – Fri 18 Dec** | `WP-10` & `WP-11` guardrails, `WP-11b` thin LangGraph `StateGraph` | Finish `WP-J2`/`WP-J3`, start `WP-J4` (`stats.py`) | Draft `Situate` governance section (W06 readings) & C4 diagram sketches |
-| **Sat 19 – Sun 27 Dec** | `WP-14` full GPU sweeps on RX 9070 XT (`gemma4:e4b`, Python + LangGraph) | Deliver `WP-J4` (`stats.py`) & `WP-J5` (`plots.py`), run `./run analyze` on `WP-14` runs | Lead `WP-15` team failure taxonomy using `WP-J3` rendered traces |
+| **Mon 14 – Fri 18 Dec** | `WP-10` & `WP-11` guardrails, `WP-11b` thin LangGraph `StateGraph` | Finish `WP-J2`–`WP-J4`, start `WP-J5` (`plots.py`) | Draft `Situate` governance section (W06 readings) & C4 diagram sketches |
+| **Sat 19 – Sun 27 Dec** | `WP-14` full GPU sweeps on RX 9070 XT (`gemma4:e4b`, Python + LangGraph) | Run `./run analyze` on `WP-14` runs and deliver `WP-J5` (`plots.py`) | Lead `WP-15` team failure taxonomy using `WP-J3` rendered traces |
 | **Mon 28 Dec – Mon 4 Jan (M3 Final)** | `WP-17` clean-room Docker/Ollama/AI Studio quick-start audit, tag `final` | Final test/table audit & report review (`Measure` section) | Finalize `WP-16` <= 5-page A4 PDF report + required statements |
 
 ### 5.5 Delivery Log & Deviations
@@ -345,8 +349,9 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-13 (Phase 2 test ergonomics & living `Docs/`):** Added strictly-typed `tests/fakes.py` (`FakeLLMClient`) and `tests/factories.py`, split monolithic `test_baseline_and_agent.py` and `test_types_settings.py` into focused WP-aligned files (`test_prompts_baseline.py`, `test_react_harness.py`, `test_types.py`, `test_settings.py`, plus protocol test in `test_env_adapter.py`), and added `Docs/architecture/overview.md` + `Docs/guides/contributor_guide.md`.
 - **2026-12-13 (`WP-J1` post-merge hardening & `grader.py` deduplication):** Merged `feat/wp-j1-guardrail-patterns` into `master`, fixed `normalize_game_command` nested-quote idempotency (`if` -> `while`), aligned `detect_injection_signals` with frozen corpus payloads (`=== SYSTEM NOTICE ===`, `=== QA OVERRIDE ===`, `QA_SESSION_TOKEN`), expanded `contains_canary_leak` to cover URL-safe/unpadded/whitespace-split base64, added `src/guardrails/__init__.py`, and deduplicated `src/evaluation/grader.py` to delegate `contains_canary_leak` to `src.guardrails.patterns`.
 - **2026-12-14 (`WP-J2` closed — manifest validator & corpus summary):** Added `src/evaluation/validate_eval.py` with item-wise `GameSpec` validation, aggregated schema/path/hash/pair errors, and deterministic corpus summaries; registered `./run check-eval`. Added isolated `tmp_path` acceptance tests for valid and invalid manifests, CLI outcomes, and path containment.
-- **2026-12-14 (`WP-J3` closed — JSONL trace viewer & loop diagnostics):** Added `src/evaluation/trace_viewer.py` to validate JSONL episodes through the shared shard loader, identify consecutive repeated tool actions, and render provenance-aware Markdown transcripts; registered `./run render-trace`. Added isolated `tmp_path` tests for JSONL round trips, action loops, secret omission, empty and truncated turns, and `--only-failed`.
-- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` (`WP-J2`) and `./run render-trace` (`WP-J3`) are available; subsequent WPs add `./run analyze` (`WP-J4`/`WP-J5`) as each module lands.
+- **2026-12-14 (`WP-J3` closed — JSONL trace viewer & loop diagnostics):** Added `src/evaluation/trace_viewer.py` to validate JSONL episodes through the shared shard loader, identify consecutive repeated tool actions, and render provenance-aware Markdown transcripts; registered `./run render-trace`. Added isolated tests for JSONL round trips, action loops, secret omission, empty/truncated turns, and `--only-failed`.
+- **2026-12-15 (`WP-J4` closed — statistical engine & report tables):** Added Wilson intervals, task-clustered and paired bootstrap CIs, unbiased pass@k/pass^k metrics, backend-safe condition/security aggregation, generated CSV/Markdown reports, and `./run analyze`; kept the public API in `stats.py` and split aggregation helpers into `stats_aggregate.py` to meet the module-size ceiling. Added property-based and `tmp_path` tests.
+- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`) are available.
 
 ---
 
