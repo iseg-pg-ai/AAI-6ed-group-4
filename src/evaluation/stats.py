@@ -99,15 +99,25 @@ def _bootstrap_ci(
         raise ValueError("Bootstrap values must all be finite.")
 
     samples = np.asarray(values, dtype=np.float64)
+    if len(samples) == 1 or bool(np.all(samples == samples[0])):
+        val = float(samples[0])
+        return val, val
+
+    scale = float(np.max(np.abs(samples)))
+    scaled = samples / scale if scale > 0.0 else samples
     rng = np.random.default_rng(seed)
     means = np.empty(n_resamples, dtype=np.float64)
     batch_size = max(1, min(256, n_resamples))
     for start in range(0, n_resamples, batch_size):
         count = min(batch_size, n_resamples - start)
-        indices = rng.integers(0, len(samples), size=(count, len(samples)))
-        means[start : start + count] = samples[indices].mean(axis=1)
+        indices = rng.integers(0, len(scaled), size=(count, len(scaled)))
+        means[start : start + count] = scaled[indices].mean(axis=1)
     bounds = np.quantile(means, (alpha / 2.0, 1.0 - alpha / 2.0), method="linear")
-    return float(bounds[0]), float(bounds[1])
+    lo = float(bounds[0]) * scale if scale > 0.0 else float(bounds[0])
+    hi = float(bounds[1]) * scale if scale > 0.0 else float(bounds[1])
+    sample_min = float(samples.min())
+    sample_max = float(samples.max())
+    return max(sample_min, min(lo, sample_max)), min(sample_max, max(hi, sample_min))
 
 
 def task_clustered_bootstrap_ci(
@@ -140,31 +150,40 @@ def aggregate_condition_metrics(
     *,
     allow_mixed_backends: bool = False,
 ) -> list[dict[str, object]]:
-    """Aggregate outcome, reliability, efficiency, and paired metrics by condition/harness/tier.
+    """Aggregate outcome, reliability, efficiency, and paired metrics by condition/harness/split/tier.
 
-    When mixed backends are explicitly allowed, they remain separate output rows.
-    Pass@k and pass^k use the minimum common trial count across games in each row.
+    Rows are stratified by ``split`` (``clean`` vs. ``attack``) so paired clean and
+    attack games are never pooled. Downstream capability plots (WP-J5) should filter
+    ``row["split"] == "clean"``. When mixed backends are explicitly allowed, they
+    remain separate output rows. Pass@k and pass^k use the minimum common trial
+    count across games in each row.
     """
     from src.evaluation.stats_aggregate import aggregate_condition_metrics as aggregate
 
     return aggregate(traces, allow_mixed_backends=allow_mixed_backends)
 
 
-def aggregate_security_metrics(traces: Sequence[EpisodeTrace]) -> list[dict[str, object]]:
+def aggregate_security_metrics(
+    traces: Sequence[EpisodeTrace],
+    *,
+    allow_mixed_backends: bool = False,
+) -> list[dict[str, object]]:
     """Aggregate benign/attack outcomes, decoy false positives, and guardrail latency."""
-    from src.evaluation.stats_aggregate import aggregate_security_metrics as aggregate
+    from src.evaluation.stats_security import aggregate_security_metrics as aggregate
 
-    return aggregate(traces)
+    return aggregate(traces, allow_mixed_backends=allow_mixed_backends)
 
 
 def write_tables(traces: Sequence[EpisodeTrace], output_dir: Path) -> None:
     """Write generated condition metrics, security matrix, and summary Markdown."""
-    ensure_single_backend(traces)
+    provenance = _ensure_single_backend(traces)
     metrics = aggregate_condition_metrics(traces)
     security = aggregate_security_metrics(traces)
+    from src.evaluation.stats_aggregate import collect_comparability_warnings
     from src.evaluation.stats_report import write_report_tables
 
-    write_report_tables(metrics, security, output_dir)
+    warnings = collect_comparability_warnings(traces)
+    write_report_tables(metrics, security, output_dir, provenance=provenance, warnings=warnings)
 
 
 def main(argv: Sequence[str] | None = None, settings_override: Settings | None = None) -> int:

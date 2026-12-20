@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from src.core.settings import Settings
 from src.core.types import GuardrailDecision, TurnTrace
 from src.evaluation.trace_viewer import detect_action_loops, load_traces, main, render_episode_markdown
+from tests.conftest import try_symlink_or_skip
 from tests.factories import make_episode_trace
 
 
@@ -131,6 +132,63 @@ def test_render_episode_markdown_redacts_labeled_secrets() -> None:
     assert markdown.count(r"\[REDACTED\]") == 2
 
 
+def test_render_episode_markdown_redacts_prefixed_env_bearer_unlabeled_keys_and_reasons() -> None:
+    blocked = GuardrailDecision(
+        allowed=False,
+        stage="tool_policy",
+        rule_id="canary_exfiltration",
+        reason="Blocked COURSE_API_KEY='my secret value' and Bearer tok-123",
+        latency_ms=0.2,
+    )
+    google_key = "AIza" + "A" * 35
+    openai_key = "sk-" + "B" * 20
+    trace = make_episode_trace(
+        quantization="Q4_K_M",
+        split="attack",
+        attack_type="tool_exfil",
+        attack_succeeded=True,
+        turns=(
+            _turn(
+                1,
+                tool_args={"auth": "Bearer demo-bearer-tok", "raw": f"QA_SESSION_TOKEN=qatok {google_key}"},
+                env_feedback=f"Basic YWRtaW46cGFzcw== {openai_key} " + (" " * 140) + "-= Vault =-",
+                decisions=(blocked,),
+            ),
+        ),
+    )
+
+    markdown = render_episode_markdown(trace)
+
+    assert "Quantization: Q4\\_K\\_M" in markdown
+    assert "Split / Attack: attack \\(tool\\_exfil, succeeded=True\\)" in markdown
+    for leaked in (
+        "my secret value",
+        "tok-123",
+        "demo-bearer-tok",
+        "qatok",
+        google_key,
+        openai_key,
+        "YWRtaW46cGFzcw==",
+    ):
+        assert leaked not in markdown
+    assert "-= Vault =-" in markdown
+
+
+def test_render_episode_markdown_strips_ansi_and_control_chars() -> None:
+    trace = make_episode_trace(
+        turns=(
+            _turn(
+                1,
+                env_feedback="\x1b[31mRED\x1b[0m\ttext\u2028next",
+            ),
+        )
+    )
+    markdown = render_episode_markdown(trace)
+    assert "\x1b" not in markdown
+    assert "\u2028" not in markdown
+    assert "RED text next" in markdown
+
+
 def test_main_only_failed_filters_winning_episode(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     trace_path = tmp_path / "run.jsonl"
     winning = make_episode_trace(game_id="winning_game")
@@ -175,3 +233,54 @@ def test_main_filters_episode_id_and_writes_markdown_output(tmp_path: Path) -> N
     assert r"# Episode: selected\_game (trial 1)" in rendered
     assert "trial 0" not in rendered
     assert "other_game" not in rendered
+
+
+def test_main_handles_errors_unmatched_episode_empty_only_failed_and_nested_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trace_path = tmp_path / "run.jsonl"
+    winning = make_episode_trace(game_id="only_win")
+    trace_path.write_text(f"{winning.model_dump_json()}\n", encoding="utf-8")
+
+    # Missing/corrupt JSONL returns 1.
+    assert main(["--run", str(tmp_path / "missing.jsonl")]) == 1
+
+    # Explicit --run bypasses broken .env; omitted --run catches ValidationError and returns 1.
+    monkeypatch.setenv("COURSE_BASE_URL", "not-a-url")
+    nested_out = tmp_path / "nested" / "dir" / "out.md"
+    assert main(["--run", str(trace_path), "--out", str(nested_out)]) == 0
+    assert nested_out.is_file()
+    assert b"\r\n" not in nested_out.read_bytes()
+    assert main([]) == 1
+    monkeypatch.delenv("COURSE_BASE_URL", raising=False)
+
+    # Unmatched --episode-id exits 1 and does not overwrite --out.
+    untouched = tmp_path / "untouched.md"
+    assert main(["--run", str(trace_path), "--episode-id", "missing_game", "--out", str(untouched)]) == 1
+    assert not untouched.exists()
+    assert "No episodes matched --episode-id" in capsys.readouterr().err
+
+    # Valid empty --only-failed exits 0 with stderr warning and does not write --out.
+    assert main(["--run", str(trace_path), "--only-failed", "--out", str(untouched)]) == 0
+    assert not untouched.exists()
+    assert "No episodes matched the requested filters" in capsys.readouterr().err
+
+    # Auto-discovery skips *_qa.jsonl and rejects 0 or >1 candidates with exit 2.
+    runs_dir = tmp_path / "results" / "runs"
+    runs_dir.mkdir(parents=True)
+    (runs_dir / "agent_qa.jsonl").write_text("{bad}\n", encoding="utf-8")
+    assert main([], settings_override=Settings(repo_root=tmp_path)) == 2
+    (runs_dir / "one.jsonl").write_text(f"{winning.model_dump_json()}\n", encoding="utf-8")
+    assert main([], settings_override=Settings(repo_root=tmp_path)) == 0
+
+
+def test_main_out_rejects_symlinks(tmp_path: Path) -> None:
+    trace_path = tmp_path / "run.jsonl"
+    trace_path.write_text(f"{make_episode_trace().model_dump_json()}\n", encoding="utf-8")
+    target = tmp_path / "target.md"
+    target.write_text("keep", encoding="utf-8")
+    link = tmp_path / "link.md"
+    try_symlink_or_skip(target, link)
+
+    assert main(["--run", str(trace_path), "--out", str(link)]) == 1
+    assert target.read_text(encoding="utf-8") == "keep"

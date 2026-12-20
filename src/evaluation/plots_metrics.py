@@ -7,7 +7,6 @@ from __future__ import annotations
 
 # Matplotlib's stubs leave keyword arguments unknown; chart inputs remain strictly validated.
 # pyright: reportUnknownMemberType=false
-import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -17,78 +16,34 @@ import matplotlib
 matplotlib.use("Agg", force=True)
 
 import matplotlib.pyplot as plt
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 from src.core.types import EpisodeTrace
-from src.evaluation.stats import compute_pass_at_k, compute_pass_pow_k
+from src.evaluation.plots_common import (
+    RATE_AXIS_LIMITS,
+    RATE_TICKS,
+    TIER_ORDER,
+    axes,
+    clean_split_rows,
+    compact_label,
+    identity,
+    identity_label,
+    normalize_quantization,
+    number,
+    require_rows,
+    save_figure,
+    text,
+)
+from src.evaluation.stats import compute_pass_at_k, compute_pass_pow_k, ensure_single_backend
 
-_TIER_ORDER = {"easy": 0, "medium": 1, "hard": 2}
+_CI_TOL = 1e-9
 
 
-def require_rows(rows: Sequence[Mapping[str, object]], required: Sequence[str], label: str) -> None:
-    """Require non-empty rows containing the fields needed by a chart."""
-    if not rows:
-        raise ValueError(f"{label} requires at least one data row.")
-    for index, row in enumerate(rows):
-        missing = [key for key in required if key not in row]
-        if missing:
-            raise ValueError(f"{label} row {index} is missing required fields: {', '.join(missing)}.")
-
-
-def number(row: Mapping[str, object], key: str, *, optional: bool = False) -> float | None:
-    """Read a finite numeric value from a report row."""
-    value = row.get(key)
-    if value is None and optional:
+def _provenance_subtitle(provenances: set[tuple[str, ...]]) -> str | None:
+    if len(provenances) != 1:
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ValueError(f"Expected finite numeric value for {key!r}; got {value!r}.")
-    return float(value)
-
-
-def text(row: Mapping[str, object], key: str) -> str:
-    """Read a non-empty text value from a report row."""
-    value = row.get(key)
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"Expected non-empty text value for {key!r}; got {value!r}.")
-    return value
-
-
-def identity(row: Mapping[str, object], *, include_tier: bool) -> tuple[str, ...]:
-    """Return a stable condition identity including serving provenance."""
-    fields = ["condition", "harness_kind"]
-    if include_tier:
-        fields.append("tier")
-    fields.extend(("model", "backend_tag", "quantization"))
-    return tuple(str(row.get(field, "n/a")) for field in fields)
-
-
-def identity_label(value: tuple[str, ...]) -> str:
-    """Format a condition identity for a chart legend."""
-    return " / ".join(value)
-
-
-def save_figure(figure: Figure, name: str, output_dir: Path) -> tuple[Path, Path]:
-    """Save a figure as 300-DPI PNG and vector SVG, then close it."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    png_path = output_dir / f"{name}.png"
-    svg_path = output_dir / f"{name}.svg"
-    try:
-        figure.tight_layout()
-        figure.savefig(png_path, dpi=300, format="png", bbox_inches="tight")
-        figure.savefig(svg_path, format="svg", bbox_inches="tight")
-    finally:
-        plt.close(figure)
-    return png_path, svg_path
-
-
-def axes(title: str, *, figsize: tuple[float, float] = (10.0, 6.0)) -> tuple[Figure, Axes]:
-    """Create a consistently styled chart canvas."""
-    figure, axis = plt.subplots(figsize=figsize)
-    axis.set_title(title)
-    axis.grid(True, alpha=0.25)
-    return figure, axis
+    prov = next(iter(provenances))
+    return f"model={prov[0]} | backend={prov[1]} | quantization={prov[2]}"
 
 
 def plot_winrate_by_tier(
@@ -96,17 +51,28 @@ def plot_winrate_by_tier(
     output_dir: Path,
 ) -> tuple[Path, Path]:
     """Generate fig1_winrate_by_tier.png (300 DPI) and .svg with 95% CI error bars."""
-    require_rows(metrics_rows, ("condition", "harness_kind", "tier", "win_rate"), "Win-rate chart")
-    identities = sorted({identity(row, include_tier=False) for row in metrics_rows})
-    tiers = sorted({text(row, "tier") for row in metrics_rows}, key=lambda tier: _TIER_ORDER.get(tier, 99))
+    rows = clean_split_rows(metrics_rows, "Win-rate chart")
+    require_rows(rows, ("condition", "harness_kind", "tier", "win_rate"), "Win-rate chart")
+    identities = sorted({identity(row, include_tier=False) for row in rows})
+    provenances = {group[-3:] for group in identities}
+    single_prov = len(provenances) == 1
+    tiers = sorted({text(row, "tier") for row in rows}, key=lambda tier: TIER_ORDER.get(tier, 99))
     indexed: dict[tuple[tuple[str, ...], str], Mapping[str, object]] = {}
-    for row in metrics_rows:
+    for row in rows:
         key = (identity(row, include_tier=False), text(row, "tier"))
         if key in indexed:
             raise ValueError(f"Win-rate chart has duplicate rows for {identity_label(key[0])}, tier={key[1]}.")
         indexed[key] = row
 
-    figure, axis = axes("Win rate by difficulty tier")
+    use_wilson = all(
+        number(row, "wilson_win_rate_ci_low", optional=True) is not None
+        and number(row, "wilson_win_rate_ci_high", optional=True) is not None
+        for row in rows
+    )
+    ci_label = "95% Wilson CI" if use_wilson else "95% task-clustered bootstrap CI"
+    subtitle = _provenance_subtitle(provenances)
+    title = f"Win rate by difficulty tier ({ci_label})" + (f"\n{subtitle}" if subtitle else "")
+    figure, axis = axes(title)
     width = 0.8 / len(identities)
     for group_index, group_identity in enumerate(identities):
         x_values: list[float] = []
@@ -118,19 +84,28 @@ def plot_winrate_by_tier(
             if row is None:
                 continue
             rate = number(row, "win_rate")
-            low = number(row, "wilson_win_rate_ci_low", optional=True)
-            high = number(row, "wilson_win_rate_ci_high", optional=True)
-            if low is None or high is None:
+            if use_wilson:
+                low = number(row, "wilson_win_rate_ci_low")
+                high = number(row, "wilson_win_rate_ci_high")
+            else:
                 low = number(row, "win_rate_cluster_ci_low")
                 high = number(row, "win_rate_cluster_ci_high")
-            if rate is None or low is None or high is None or not 0 <= low <= rate <= high <= 1:
+            if (
+                rate is None
+                or low is None
+                or high is None
+                or not 0.0 <= low <= high <= 1.0
+                or not 0.0 <= rate <= 1.0
+                or low > rate + _CI_TOL
+                or high < rate - _CI_TOL
+            ):
                 raise ValueError(
                     f"Invalid win-rate confidence interval for {identity_label(group_identity)}, tier={tier}."
                 )
             x_values.append(tier_index + (group_index - (len(identities) - 1) / 2) * width)
             rates.append(rate)
-            lower_errors.append(rate - low)
-            upper_errors.append(high - rate)
+            lower_errors.append(max(0.0, rate - low))
+            upper_errors.append(max(0.0, high - rate))
         if x_values:
             axis.errorbar(
                 x_values,
@@ -138,30 +113,42 @@ def plot_winrate_by_tier(
                 yerr=(lower_errors, upper_errors),
                 fmt="o",
                 capsize=3,
-                label=identity_label(group_identity),
+                label=compact_label(group_identity, single_provenance=single_prov),
             )
 
     axis.set_xticks(range(len(tiers)), tiers)
     axis.set_xlabel("Difficulty tier")
     axis.set_ylabel("Win rate")
-    axis.set_ylim(0, 1)
+    axis.set_ylim(*RATE_AXIS_LIMITS)
+    axis.set_yticks(RATE_TICKS)
     axis.legend(fontsize="small")
     return save_figure(figure, "fig1_winrate_by_tier", output_dir)
 
 
-def plot_pass_k_decay(traces: Sequence[EpisodeTrace], output_dir: Path) -> tuple[Path, Path]:
-    """Generate fig2_pass_k_decay.png (300 DPI) and .svg comparing pass@k vs pass^k."""
+def plot_pass_k_decay(
+    traces: Sequence[EpisodeTrace],
+    output_dir: Path,
+    *,
+    allow_mixed_backends: bool = False,
+) -> tuple[Path, Path]:
+    """Generate fig2_pass_k_decay.png (300 DPI) and .svg comparing pass@k vs pass^k on clean games."""
     if not traces:
         raise ValueError("pass-k chart requires at least one episode trace.")
+    if not allow_mixed_backends:
+        ensure_single_backend(traces)
+    clean_traces = [trace for trace in traces if trace.split == "clean"]
+    if not clean_traces:
+        raise ValueError("pass-k chart requires at least one clean-split episode trace.")
+
     grouped: dict[tuple[str, ...], dict[str, list[EpisodeTrace]]] = defaultdict(lambda: defaultdict(list))
     seen: set[tuple[tuple[str, ...], str, int]] = set()
-    for trace in traces:
+    for trace in clean_traces:
         group_identity = (
             trace.condition,
             trace.harness_kind,
             trace.model,
             trace.backend_tag,
-            trace.quantization or "none",
+            normalize_quantization(trace.quantization),
         )
         key = (group_identity, trace.game_id, trace.trial_idx)
         if key in seen:
@@ -169,7 +156,11 @@ def plot_pass_k_decay(traces: Sequence[EpisodeTrace], output_dir: Path) -> tuple
         seen.add(key)
         grouped[group_identity][trace.game_id].append(trace)
 
-    figure, axis = axes("Pass@k and pass^k reliability")
+    provenances = {group[-3:] for group in grouped}
+    single_prov = len(provenances) == 1
+    subtitle = _provenance_subtitle(provenances)
+    title = "Pass@k and pass^k reliability (clean split)" + (f"\n{subtitle}" if subtitle else "")
+    figure, axis = axes(title)
     colors = plt.get_cmap("tab10")
     max_k_global = 1
     for group_index, (group_identity, games) in enumerate(sorted(grouped.items())):
@@ -183,13 +174,14 @@ def plot_pass_k_decay(traces: Sequence[EpisodeTrace], output_dir: Path) -> tuple
         pass_at = [sum(compute_pass_at_k(wins, k) for wins in trials_by_game) / len(trials_by_game) for k in ks]
         pass_pow = [sum(compute_pass_pow_k(wins, k) for wins in trials_by_game) / len(trials_by_game) for k in ks]
         color = colors(group_index % 10)
-        label = identity_label(group_identity)
+        label = compact_label(group_identity, single_provenance=single_prov)
         axis.plot(ks, pass_at, marker="o", color=color, label=f"{label} pass@k")
         axis.plot(ks, pass_pow, marker="s", linestyle="--", color=color, label=f"{label} pass^k")
 
     axis.set_xlabel("k")
     axis.set_ylabel("Estimated success rate")
-    axis.set_ylim(0, 1)
+    axis.set_ylim(*RATE_AXIS_LIMITS)
+    axis.set_yticks(RATE_TICKS)
     axis.set_xticks(range(1, max_k_global + 1))
     axis.legend(fontsize="x-small")
     return save_figure(figure, "fig2_pass_k_decay", output_dir)
@@ -200,20 +192,27 @@ def plot_cost_accuracy_frontier(
     output_dir: Path,
 ) -> tuple[Path, Path]:
     """Generate fig3_cost_accuracy_frontier.png (300 DPI) and .svg for tokens/wall-time vs accuracy."""
+    rows = clean_split_rows(metrics_rows, "Cost chart")
     require_rows(
-        metrics_rows,
+        rows,
         ("condition", "harness_kind", "mean_total_tokens", "mean_wall_seconds", "pass_pow_k", "win_rate"),
         "Cost chart",
     )
-    figure, (token_axis, time_axis) = plt.subplots(1, 2, figsize=(14.0, 6.0))
-    figure.suptitle("Cost and accuracy frontier (matching colors identify conditions)")
+    provenances = {identity(row, include_tier=True)[-3:] for row in rows}
+    single_prov = len(provenances) == 1
+    subtitle = _provenance_subtitle(provenances)
+    figure, (token_axis, time_axis) = plt.subplots(1, 2, figsize=(14.0, 6.2))
+    suptitle = "Cost and accuracy frontier (clean split)" + (f" — {subtitle}" if subtitle else "")
+    figure.suptitle(suptitle)
     for axis, title in ((token_axis, "Tokens per episode"), (time_axis, "Wall time per episode")):
         axis.set_title(title)
         axis.set_ylabel("Success rate")
-        axis.set_ylim(0, 1)
+        axis.set_ylim(*RATE_AXIS_LIMITS)
+        axis.set_yticks(RATE_TICKS)
         axis.grid(True, alpha=0.25)
-    colors = plt.get_cmap("tab20")
-    for index, row in enumerate(metrics_rows):
+
+    palette = [plt.get_cmap("tab20")(i) for i in range(20)] + [plt.get_cmap("Set2")(i) for i in range(8)]
+    for index, row in enumerate(rows):
         row_identity = identity(row, include_tier=True)
         tokens = number(row, "mean_total_tokens")
         wall_seconds = number(row, "mean_wall_seconds")
@@ -230,16 +229,26 @@ def plot_cost_accuracy_frontier(
             or not 0 <= win_rate <= 1
         ):
             raise ValueError(f"Invalid cost or accuracy metric for {identity_label(row_identity)}.")
-        color = colors(index % 20)
-        token_axis.scatter(tokens, pass_pow, marker="o", color=color, label=identity_label(row_identity))
+        color = palette[index % len(palette)]
+        label = compact_label(row_identity, single_provenance=single_prov)
+        token_axis.scatter(tokens, pass_pow, marker="o", color=color, label=label)
         token_axis.scatter(tokens, win_rate, marker="^", color=color)
         time_axis.scatter(wall_seconds, pass_pow, marker="o", color=color)
         time_axis.scatter(wall_seconds, win_rate, marker="^", color=color)
 
     token_axis.set_xlabel("Mean total tokens per episode")
     time_axis.set_xlabel("Mean wall seconds per episode")
-    group_legend = token_axis.legend(title="Condition / harness / tier", fontsize="xx-small", loc="best")
-    token_axis.add_artist(group_legend)
+    handles, labels = token_axis.get_legend_handles_labels()
+    if handles:
+        figure.legend(
+            handles,
+            labels,
+            title="Condition / harness / tier",
+            fontsize="x-small",
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.02),
+            ncol=min(3, len(handles)),
+        )
     time_axis.legend(
         handles=[
             Line2D([], [], marker="o", linestyle="None", color="black", label="pass^k"),

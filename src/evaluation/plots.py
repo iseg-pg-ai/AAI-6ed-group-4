@@ -5,7 +5,6 @@ Ref: Docs/implementation_plan.md, section 6, WP-J5.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -14,6 +13,7 @@ import matplotlib
 matplotlib.use("Agg", force=True)
 
 from src.core.types import EpisodeTrace
+from src.evaluation.plots_common import identity, number
 from src.evaluation.plots_metrics import (
     plot_cost_accuracy_frontier as _plot_cost_accuracy_frontier,
 )
@@ -35,9 +35,14 @@ def plot_winrate_by_tier(
     return _plot_winrate_by_tier(metrics_rows, output_dir)
 
 
-def plot_pass_k_decay(traces: Sequence[EpisodeTrace], output_dir: Path) -> tuple[Path, Path]:
+def plot_pass_k_decay(
+    traces: Sequence[EpisodeTrace],
+    output_dir: Path,
+    *,
+    allow_mixed_backends: bool = False,
+) -> tuple[Path, Path]:
     """Generate fig2_pass_k_decay.png (300 DPI) and .svg comparing pass@k vs pass^k."""
-    return _plot_pass_k_decay(traces, output_dir)
+    return _plot_pass_k_decay(traces, output_dir, allow_mixed_backends=allow_mixed_backends)
 
 
 def plot_cost_accuracy_frontier(
@@ -56,31 +61,23 @@ def plot_security_utility_tradeoff(
     return _plot_security_utility_tradeoff(security_rows, output_dir)
 
 
-def _condition_identity(row: Mapping[str, object]) -> tuple[str, ...]:
-    return tuple(
-        str(row.get(field, "n/a")) for field in ("condition", "harness_kind", "model", "backend_tag", "quantization")
-    )
-
-
 def _paired_deltas_by_condition(metrics_rows: Sequence[Mapping[str, object]]) -> dict[tuple[str, ...], float]:
     totals: dict[tuple[str, ...], tuple[float, int]] = {}
     for row in metrics_rows:
-        identity = _condition_identity(row)
+        if row.get("split", "clean") != "clean":
+            continue
+        row_identity = identity(row, include_tier=False)
         if row.get("condition") == "baseline":
-            totals[identity] = (0.0, 1)
+            totals[row_identity] = (0.0, 1)
             continue
-        raw_delta = row.get("paired_win_rate_delta")
-        if raw_delta is None:
+        delta = number(row, "paired_win_rate_delta", optional=True)
+        if delta is None:
             continue
-        if isinstance(raw_delta, bool) or not isinstance(raw_delta, (int, float)) or not math.isfinite(raw_delta):
-            raise ValueError(f"Invalid paired_win_rate_delta for condition {identity[0]!r}: {raw_delta!r}.")
-        raw_weight = row.get("paired_games")
-        weight = (
-            raw_weight if isinstance(raw_weight, int) and not isinstance(raw_weight, bool) and raw_weight > 0 else 1
-        )
-        previous, count = totals.get(identity, (0.0, 0))
-        totals[identity] = (previous + float(raw_delta) * weight, count + weight)
-    return {identity: total / count for identity, (total, count) in totals.items() if count > 0}
+        raw_weight = number(row, "paired_games", optional=True)
+        weight = int(raw_weight) if raw_weight is not None and raw_weight > 0 else 1
+        previous, count = totals.get(row_identity, (0.0, 0))
+        totals[row_identity] = (previous + delta * weight, count + weight)
+    return {row_identity: total / count for row_identity, (total, count) in totals.items() if count > 0}
 
 
 def generate_all_figures(traces: Sequence[EpisodeTrace], output_dir: Path) -> list[Path]:
@@ -90,7 +87,9 @@ def generate_all_figures(traces: Sequence[EpisodeTrace], output_dir: Path) -> li
     metrics = aggregate_condition_metrics(traces)
     security = aggregate_security_metrics(traces)
     deltas = _paired_deltas_by_condition(metrics)
-    security_rows = [{**row, "paired_win_rate_delta": deltas.get(_condition_identity(row))} for row in security]
+    security_rows = [
+        {**row, "paired_win_rate_delta": deltas.get(identity(row, include_tier=False))} for row in security
+    ]
     output_paths: list[Path] = []
     for chart_paths in (
         plot_winrate_by_tier(metrics, output_dir),

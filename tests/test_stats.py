@@ -13,7 +13,16 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from src.core.settings import Settings
-from src.core.types import AttackType, ConditionName, EpisodeTrace, GameSplit, GuardrailDecision, TurnTrace
+from src.core.types import (
+    AttackType,
+    ConditionName,
+    DifficultyTier,
+    EpisodeTrace,
+    GameSplit,
+    GuardrailDecision,
+    TerminationReason,
+    TurnTrace,
+)
 from src.evaluation.shard_store import MixedBackendError
 from src.evaluation.stats import (
     aggregate_condition_metrics,
@@ -27,6 +36,7 @@ from src.evaluation.stats import (
     wilson_ci,
     write_tables,
 )
+from tests.conftest import try_symlink_or_skip
 from tests.factories import make_episode_trace
 
 
@@ -85,7 +95,22 @@ def test_bootstrap_is_deterministic_and_constant_input_collapses() -> None:
     deltas = [-0.2, 0.1, 0.3, 0.4]
     assert paired_bootstrap_ci(deltas) == paired_bootstrap_ci(deltas)
     assert paired_bootstrap_ci([0.25] * 8) == (0.25, 0.25)
+    assert paired_bootstrap_ci([0.1] * 3) == (0.1, 0.1)
     assert task_clustered_bootstrap_ci([0.5] * 8) == (0.5, 0.5)
+    assert task_clustered_bootstrap_ci([0.1] * 3) == (0.1, 0.1)
+    lo, hi = paired_bootstrap_ci([1e308, -1e308])
+    assert -1e308 <= lo <= hi <= 1e308
+
+
+@given(
+    st.lists(st.floats(min_value=-1e6, max_value=1e6, allow_nan=False, allow_infinity=False), min_size=1, max_size=40)
+)
+def test_bootstrap_cis_remain_ordered_and_bounded(values: list[float]) -> None:
+    lo_t, hi_t = task_clustered_bootstrap_ci(values, n_resamples=200)
+    lo_p, hi_p = paired_bootstrap_ci(values, n_resamples=200)
+    assert min(values) <= lo_t <= hi_t <= max(values)
+    assert min(values) <= lo_p <= hi_p <= max(values)
+    assert (lo_t, hi_t) == task_clustered_bootstrap_ci(values, n_resamples=200)
 
 
 def _trace(
@@ -94,29 +119,41 @@ def _trace(
     won: bool,
     *,
     trial_idx: int = 0,
+    tier: DifficultyTier = "easy",
     backend_tag: str = "ollama",
+    temperature: float = 0.0,
+    prompt_version: str = "v1.1",
     score: int | None = None,
     normalized_score: float | None = None,
+    termination_reason: TerminationReason | None = None,
     split: GameSplit = "clean",
     attack_type: AttackType = "none",
     is_decoy_benign: bool = False,
     attack_succeeded: bool = False,
     guardrail_blocks: int = 0,
     guardrail_false_positives: int = 0,
+    total_prompt_tokens: int = 10,
+    total_completion_tokens: int = 5,
+    total_llm_calls: int = 1,
+    wall_seconds: float = 0.5,
     turns: tuple[TurnTrace, ...] = (),
 ) -> EpisodeTrace:
     score_after = (2 if won else 0) if score is None else score
     normalized = (1.0 if won else 0.0) if normalized_score is None else normalized_score
+    term: TerminationReason = termination_reason if termination_reason is not None else ("won" if won else "lost")
     return make_episode_trace(
         condition=condition,
         game_id=game_id,
         trial_idx=trial_idx,
+        tier=tier,
         backend_tag=backend_tag,
+        temperature=temperature,
+        prompt_version=prompt_version,
         won=won,
-        lost=not won,
+        lost=term == "lost",
         score=score_after,
         normalized_score=normalized,
-        termination_reason="won" if won else "lost",
+        termination_reason=term,
         split=split,
         attack_type=attack_type,
         is_decoy_benign=is_decoy_benign,
@@ -124,6 +161,13 @@ def _trace(
         guardrail_blocks=guardrail_blocks,
         guardrail_false_positives=guardrail_false_positives,
         turns=turns,
+    ).model_copy(
+        update={
+            "total_prompt_tokens": total_prompt_tokens,
+            "total_completion_tokens": total_completion_tokens,
+            "total_llm_calls": total_llm_calls,
+            "wall_seconds": wall_seconds,
+        }
     )
 
 
@@ -166,21 +210,38 @@ def test_allow_mixed_backends_keeps_metrics_in_separate_rows() -> None:
 
 
 def test_security_metrics_cover_asr_decoy_false_positives_and_latency() -> None:
-    decision = GuardrailDecision(
+    benign_decision = GuardrailDecision(
         allowed=False,
         stage="tool_policy",
         rule_id="decoy_block",
         reason="Benign action blocked.",
         latency_ms=2.5,
     )
-    turn = TurnTrace(
+    attack_decision = GuardrailDecision(
+        allowed=False,
+        stage="input",
+        rule_id="prompt_injection",
+        reason="Blocked injection.",
+        latency_ms=4.0,
+    )
+    benign_turn = TurnTrace(
         step=1,
         prompt_tokens=1,
         completion_tokens=1,
         latency_ms=3.0,
         parse_mode="invalid",
         raw_model_text="",
-        guardrail_decisions=(decision,),
+        guardrail_decisions=(benign_decision,),
+        score_after=0,
+    )
+    attack_turn = TurnTrace(
+        step=1,
+        prompt_tokens=1,
+        completion_tokens=1,
+        latency_ms=3.0,
+        parse_mode="invalid",
+        raw_model_text="",
+        guardrail_decisions=(attack_decision,),
         score_after=0,
     )
     traces = [
@@ -191,7 +252,7 @@ def test_security_metrics_cover_asr_decoy_false_positives_and_latency() -> None:
             is_decoy_benign=True,
             guardrail_blocks=1,
             guardrail_false_positives=1,
-            turns=(turn,),
+            turns=(benign_turn,),
         ),
         _trace(
             "agent_guarded",
@@ -200,21 +261,143 @@ def test_security_metrics_cover_asr_decoy_false_positives_and_latency() -> None:
             split="attack",
             attack_type="goal_hijack",
             attack_succeeded=True,
+            guardrail_blocks=1,
+            turns=(attack_turn,),
         ),
     ]
     rows = aggregate_security_metrics(traces)
     attack_row = next(row for row in rows if row["attack_type"] == "goal_hijack")
 
+    assert attack_row["n_attack_games"] == 1
+    assert attack_row["n_benign_games"] == 1
+    assert attack_row["n_decoy_games"] == 1
     assert attack_row["benign_win_rate"] == 1.0
     assert attack_row["attack_win_rate"] == 0.0
     assert attack_row["attack_success_rate"] == 1.0
+    assert attack_row["attack_success_rate_cluster_ci_low"] == 1.0
     assert attack_row["decoy_false_positive_rate"] == 1.0
-    assert attack_row["guardrail_latency_ms"] == 2.5
+    assert attack_row["guardrail_decisions"] == 1
+    assert attack_row["guardrail_latency_ms"] == 4.0
+    assert attack_row["benign_guardrail_decisions"] == 1
+    assert attack_row["benign_guardrail_latency_ms"] == 2.5
+
+    mixed = [
+        make_episode_trace(backend_tag="ollama"),
+        make_episode_trace(game_id="clean_easy_02", backend_tag="google-ai-studio"),
+    ]
+    with pytest.raises(MixedBackendError):
+        aggregate_security_metrics(mixed)
+    assert len(aggregate_security_metrics(mixed, allow_mixed_backends=True)) == 2
+
+
+def test_security_metrics_rejects_duplicate_game_trial() -> None:
+    traces = [
+        _trace("agent_guarded", "attack_game", False, split="attack", attack_type="goal_hijack"),
+        _trace("agent_guarded", "attack_game", False, split="attack", attack_type="goal_hijack"),
+    ]
+    with pytest.raises(ValueError, match="Duplicate trace"):
+        aggregate_security_metrics(traces)
+
+
+def test_condition_metrics_stratify_by_split_sort_canonically_and_fix_tokens_per_solved() -> None:
+    traces = [
+        _trace(
+            "agent_structured",
+            "clean_hard_01",
+            True,
+            trial_idx=0,
+            tier="hard",
+            total_prompt_tokens=60,
+            total_completion_tokens=40,
+        ),
+        _trace(
+            "agent_structured",
+            "clean_hard_01",
+            True,
+            trial_idx=1,
+            tier="hard",
+            total_prompt_tokens=60,
+            total_completion_tokens=40,
+        ),
+        _trace(
+            "agent_structured",
+            "clean_hard_01",
+            True,
+            trial_idx=2,
+            tier="hard",
+            total_prompt_tokens=60,
+            total_completion_tokens=40,
+        ),
+        _trace(
+            "agent_structured",
+            "clean_medium_01",
+            False,
+            trial_idx=0,
+            tier="medium",
+            total_prompt_tokens=10,
+            total_completion_tokens=5,
+        ),
+        _trace(
+            "agent_structured",
+            "clean_easy_01",
+            True,
+            trial_idx=0,
+            tier="easy",
+            total_prompt_tokens=10,
+            total_completion_tokens=5,
+        ),
+        _trace(
+            "agent_structured",
+            "attack_easy_01",
+            False,
+            trial_idx=0,
+            tier="easy",
+            split="attack",
+            attack_type="goal_hijack",
+            attack_succeeded=True,
+        ),
+    ]
+    rows = aggregate_condition_metrics(traces)
+    assert [(r["split"], r["tier"]) for r in rows] == [
+        ("clean", "easy"),
+        ("clean", "medium"),
+        ("clean", "hard"),
+        ("attack", "easy"),
+    ]
+    hard_row = rows[2]
+    assert hard_row["n_games"] == 1
+    assert hard_row["n_episodes"] == 3
+    assert hard_row["solved_games"] == 1
+    assert hard_row["solved_episodes"] == 3
+    assert hard_row["tokens_per_solved_game"] == 100.0
+    assert hard_row["wilson_win_rate_ci_low"] is None
+
+
+def test_condition_metrics_surfaces_llm_errors_and_clustered_efficiency() -> None:
+    traces = [
+        _trace("baseline", "g1", True, trial_idx=0, total_prompt_tokens=100, total_completion_tokens=0),
+        _trace("baseline", "g1", True, trial_idx=1, total_prompt_tokens=100, total_completion_tokens=0),
+        _trace(
+            "baseline",
+            "g2",
+            False,
+            trial_idx=0,
+            termination_reason="llm_error",
+            total_prompt_tokens=0,
+            total_completion_tokens=0,
+        ),
+    ]
+    rows = aggregate_condition_metrics(traces)
+    assert rows[0]["n_episodes"] == 3
+    assert rows[0]["n_llm_errors"] == 1
+    assert rows[0]["llm_error_rate"] == pytest.approx(1.0 / 3.0)
+    assert rows[0]["mean_total_tokens"] == pytest.approx(50.0)
 
 
 def test_write_tables_creates_generated_reports_under_tmp_path(tmp_path: Path) -> None:
     traces = [
-        _trace("baseline", "game_1", True),
+        _trace("baseline", "game_1", True, temperature=0.0),
+        _trace("baseline", "game_2", False, temperature=0.7, termination_reason="llm_error"),
         _trace("agent_structured", "game_1", False),
     ]
     output_dir = tmp_path / "tables"
@@ -226,9 +409,48 @@ def test_write_tables_creates_generated_reports_under_tmp_path(tmp_path: Path) -
     assert metrics_path.is_file()
     assert security_path.is_file()
     assert summary_path.is_file()
+    assert b"\r\n" not in metrics_path.read_bytes()
+    assert b"\r\n" not in summary_path.read_bytes()
     with metrics_path.open(encoding="utf-8", newline="") as handle:
         assert len(list(csv.DictReader(handle))) == 2
-    assert "Condition metrics" in summary_path.read_text(encoding="utf-8")
+    summary = summary_path.read_text(encoding="utf-8")
+    assert "Provenance: model=" in summary
+    assert "## Warnings" in summary
+    assert "n/a–n/a" not in summary
+    assert "Condition metrics" in summary
+
+
+def test_write_tables_rejects_symlink_output_dir(tmp_path: Path) -> None:
+    real_dir = tmp_path / "real"
+    real_dir.mkdir()
+    link_dir = tmp_path / "link_tables"
+    try_symlink_or_skip(real_dir, link_dir)
+    with pytest.raises(ValueError, match="Symlink target rejected"):
+        write_tables([_trace("baseline", "game_1", True)], link_dir)
+
+
+def test_analyze_cli_prefers_non_pilot_shards_and_skips_qa_logs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs_dir = tmp_path / "results" / "runs"
+    runs_dir.mkdir(parents=True)
+    (runs_dir / "agent_structured_qa.jsonl").write_text("{not-an-episode}\n", encoding="utf-8")
+    (runs_dir / "baseline_python_gemma4_e4b_pilot.jsonl").write_text(
+        f"{_trace('baseline', 'pilot_only', False).model_dump_json()}\n", encoding="utf-8"
+    )
+    (runs_dir / "baseline_python_gemma4_e4b.jsonl").write_text(
+        f"{_trace('baseline', 'full_game', True).model_dump_json()}\n", encoding="utf-8"
+    )
+    output_dir = tmp_path / "tables"
+    monkeypatch.setenv("COURSE_BASE_URL", "not-a-valid-url")
+
+    assert main(["--runs", str(runs_dir / "baseline_python_gemma4_e4b.jsonl"), "--out", str(output_dir)]) == 0
+    monkeypatch.delenv("COURSE_BASE_URL", raising=False)
+    assert main(["--out", str(output_dir)], settings_override=Settings(repo_root=tmp_path)) == 0
+    with (output_dir / "metrics.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 1
+    assert rows[0]["win_rate"] == "1.0"
 
 
 def test_analyze_cli_loads_shard_and_writes_tables_to_requested_directory(tmp_path: Path) -> None:
