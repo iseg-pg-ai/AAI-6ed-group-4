@@ -1,6 +1,6 @@
 # Architecture Overview (`AAI-6ed-group-4`)
 
-As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-09`, `WP-J1`–`WP-J4`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-10`–`WP-17`, `WP-J5`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
+As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-09`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-10`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
 
 ---
 
@@ -29,7 +29,7 @@ flowchart TD
         GR_PLAN["[planned] WP-10 / WP-11<br>pipeline, input_shield,<br>tool_policy, approval_gate"]:::planned
         EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli"]:::eval
         EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_security,<br>stats_cli, stats_report"]:::eval
-        EVAL_PLOTS["[planned] WP-J5<br>plots.py"]:::planned
+        EVAL_PLOTS["WP-J5<br>plots.py, plots_common.py,<br>plots_metrics.py, plots_security.py"]:::eval
     end
 
     ENV --> CORE
@@ -125,7 +125,7 @@ flowchart TD
     SHARDS["JSONL Trace Shards<br>results/runs/*.jsonl<br>8-field ShardProvenanceKey lock"]:::data
     DIAG["./run diagnose (WP-09)<br>diagnostics.py / diagnostics_cli.py<br>3-field ServingProvenanceKey check"]:::tool
     J_TRACK["WP-J3: ./run render-trace<br>WP-J4: ./run analyze<br>CIs, pass@k/pass^k, CSV/Markdown reports"]:::tool
-    J_PLOTS["[planned] WP-J5<br>300-DPI PNG + SVG plots"]:::planned
+    J_PLOTS["WP-J5: generate_all_figures()<br>4 charts, 300-DPI PNG + SVG"]:::tool
 
     CORPUS --> RUNNER
     RUNNER --> SHARDS
