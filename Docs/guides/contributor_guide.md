@@ -33,6 +33,8 @@ Read these files in order to understand the entire end-to-end system:
 | `./run play --game` | List all available frozen manifest games (`--list-games` also works) |
 | `./run play --mock --tui=god` | Play one offline mock episode with omniscient ASCII viewer |
 | `./run play --game clean_easy_01 -v` | Play one frozen `.z8` game against configured `COURSE_*` endpoint |
+| `./run pipeline` | Print detailed one-command pipeline usage guide (`--pilot`, `--full`, `--skip-eval`) |
+| `./run pipeline --pilot` | Auto-start/reuse `llama-server`, run all runnable conditions, and generate diagnostics, tables, charts, and failed traces |
 | `./run eval --pilot --condition agent_structured` | Run the 6-game Check-in pilot sweep (`--overwrite` resets shard + `_qa.jsonl`) |
 | `./run diagnose --baseline <b.jsonl> --agent <a.jsonl>` | Deterministic execution-health & paired sanity diff |
 | `./run check-eval` | Validate the evaluation corpus manifest, hashes, and pairs |

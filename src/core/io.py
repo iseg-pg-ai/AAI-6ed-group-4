@@ -111,6 +111,29 @@ def truncate_file_nofollow(path: Path, offset: int, *, label: str = "path") -> N
         handle.truncate(offset)
 
 
+def ensure_unsandboxed_dir(path: Path, *, label: str = "dir") -> None:
+    """Validate and create a directory without traversing a symlinked leaf or parent."""
+    if not str(path).strip():
+        raise ValueError(f"{label} must not be blank.")
+    if path.is_symlink():
+        raise ValueError(f"Symlink target rejected for {label}: {path}")
+    if path.parent.is_symlink():
+        raise ValueError(f"Symlink parent directory rejected for {label}: {path.parent}")
+    if path.exists() and not path.is_dir():
+        raise ValueError(f"{label} must be a directory, not a file: {path}")
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def write_text_nofollow(path: Path, text: str, *, label: str = "path") -> None:
+    """Atomically create/overwrite a UTF-8 LF text file using O_NOFOLLOW protection."""
+    ensure_unsandboxed_dir(path.parent, label=f"{label}_dir")
+    check_unsandboxed_path(path, label=label)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
 def sha256_file(path: Path) -> str:
     """Compute lowercase hexadecimal SHA-256 digest using 64 KB streaming chunks."""
     digest = hashlib.sha256()

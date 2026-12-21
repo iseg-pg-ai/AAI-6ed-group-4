@@ -36,27 +36,34 @@ PYTHONPYCACHEPREFIX = ".cache/pycache"
 HYPOTHESIS_STORAGE_DIRECTORY = ".cache/hypothesis"
 
 [tool.poe.tasks]
+# Tooling
+#   Testing
+test = "pytest"
+test-slow = "pytest -m slow"
+test-all = "pytest -m ''"
+#   Code Quality
 format = "ruff format --line-length 120 src tests"
 lint = "ruff check src tests"
 lint-fix = "ruff check --fix src tests"
 typecheck = "pyright src tests"
-test = "pytest"
-test-slow = "pytest -m slow"
-test-all = "pytest -m ''"
+check = ["format", "lint", "typecheck", "test"]
+check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
+audit = "pip-audit --progress-spinner off"
+hooks = "pre-commit run --all-files"
+# Project Commands
+#   Main Commands
 serve = "python -m src.core.server_launcher"
-pull-model = "python -m src.core.pull_model_cli"
-build-games = "python -m src.env.game_builder"
 play = "python -m src.agent.play_cli"
 eval = "python -m src.evaluation.eval_cli"
+pipeline = "python -m src.evaluation.pipeline_cli"
+#   Support Commands
+pull-model = "python -m src.core.pull_model_cli"
+build-games = "python -m src.env.game_builder"
 diagnose = "python -m src.evaluation.diagnostics_cli"
 check-eval = "python -m src.evaluation.validate_eval"
 render-trace = "python -m src.evaluation.trace_viewer"
 analyze = "python -m src.evaluation.stats"
 
-check = ["format", "lint", "typecheck", "test"]
-check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
-audit = "pip-audit --progress-spinner off"
-hooks = "pre-commit run --all-files"
 
 [tool.uv]
 # Modules run via `uv run python -m src.<subpackage>.<module>` from repository root,
@@ -80,7 +87,11 @@ data_file = ".cache/.coverage"
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-exclude_also = ['^\s*\.\.\.$', 'if TYPE_CHECKING:', 'if __name__ == .__main__.:']
+exclude_also = [
+    '^\s*\.\.\.$',
+    'if TYPE_CHECKING:',
+    'if __name__ == .__main__.:',
+]
 
 [tool.ruff]
 line-length = 120

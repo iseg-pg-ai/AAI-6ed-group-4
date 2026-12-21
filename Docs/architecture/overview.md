@@ -14,7 +14,7 @@ flowchart TD
     classDef planned fill:transparent,stroke:#64748b,stroke-width:2px,stroke-dasharray:5 5
 
     subgraph FOUNDATION["Foundation Layer (Pure Python)"]
-        CORE["src/core/<br>types, settings, logging,<br>io, hardware, model_artifacts,<br>model_downloader, env_setup,<br>pull_model_cli, server_launcher"]:::core
+        CORE["src/core/<br>types, settings, logging,<br>io, hardware, model_artifacts,<br>model_downloader, env_setup,<br>pull_model_cli, server_launcher,<br>server_process"]:::core
         ENV["src/env/<br>protocol, topology, payloads,<br>corpus_spec, mock/scripted_env,<br>textworld_adapter*, game_builder*"]:::core
         LLM["src/llm/<br>client, schemas, tool_parser"]:::core
     end
@@ -27,7 +27,7 @@ flowchart TD
     subgraph SEC_EVAL["Guardrails & Evaluation Layer"]
         GR_DONE["src/guardrails/ (WP-J1)<br>patterns.py, __init__.py"]:::eval
         GR_PLAN["[planned] WP-10 / WP-11<br>pipeline, input_shield,<br>tool_policy, approval_gate"]:::planned
-        EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli"]:::eval
+        EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli,<br>pipeline, pipeline_cli"]:::eval
         EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_security,<br>stats_cli, stats_report"]:::eval
         EVAL_PLOTS["WP-J5<br>plots.py, plots_common.py,<br>plots_metrics.py, plots_security.py"]:::eval
     end

@@ -17,6 +17,25 @@ from pathlib import Path
 import hypothesis.configuration
 import pytest
 
+from src.core.settings import get_settings
+
+_ENV_KEYS_TO_SCRUB = (
+    "REPO_ROOT",
+    "COURSE_MODEL",
+    "COURSE_BASE_URL",
+    "COURSE_API_KEY",
+    "COURSE_BACKEND_TAG",
+    "COURSE_QUANTIZATION",
+    "COURSE_TEMPERATURE",
+    "LLAMA_MODEL_PATH",
+    "LLAMA_PORT",
+    "LLAMA_NGL",
+    "LLAMA_CTX",
+    "LOG_LEVEL",
+    "EVAL_DIR",
+    "RESULTS_DIR",
+)
+
 _CACHE_DIR = Path(__file__).resolve().parents[1] / ".cache"
 if sys.pycache_prefix is None:
     sys.pycache_prefix = str(_CACHE_DIR / "pycache")
@@ -35,18 +54,35 @@ def try_symlink_or_skip(src: Path, dst: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _scrub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Ensure ambient developer shell variables and cached Settings never leak into offline tests."""
+    for key in _ENV_KEYS_TO_SCRUB:
+        monkeypatch.delenv(key, raising=False)
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def _restore_src_logger() -> Iterator[None]:
-    """Restore logger 'src' handlers and level after any test invoking CLI setup_logging()."""
+    """Restore loggers 'src' and root after any test invoking CLI setup_logging()."""
     pkg_logger = logging.getLogger("src")
+    root_logger = logging.getLogger()
     orig_handlers = list(pkg_logger.handlers)
     orig_level = pkg_logger.level
     orig_propagate = pkg_logger.propagate
+    orig_root_handlers = list(root_logger.handlers)
+    orig_root_level = root_logger.level
     try:
         yield
     finally:
         pkg_logger.handlers[:] = orig_handlers
         pkg_logger.setLevel(orig_level)
         pkg_logger.propagate = orig_propagate
+        root_logger.handlers[:] = orig_root_handlers
+        root_logger.setLevel(orig_root_level)
 
 
 @pytest.fixture

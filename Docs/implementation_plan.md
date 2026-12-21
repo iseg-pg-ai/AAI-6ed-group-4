@@ -97,7 +97,8 @@ AAI-6ed-group-4/
 │   │   ├── io.py                    # [done]    Phase 1: Symlink-safe JSONL I/O, O_NOFOLLOW, sandbox & SHA-256 helpers
 │   │   ├── types.py                 # [done]    WP-01: Keystone frozen Pydantic v2 contracts
 │   │   ├── settings.py              # [done]    WP-01: pydantic-settings (COURSE_* env vars & paths)
-│   │   └── server_launcher.py       # [done]    WP-02: Cross-platform llama-server launcher (--jinja)
+│   │   ├── server_launcher.py       # [done]    WP-02: Cross-platform llama-server launcher (--jinja)
+│   │   └── server_process.py        # [done]    One-shot endpoint probe & managed background llama-server lifecycle
 │   ├── env/
 │   │   ├── __init__.py              # [done]    WP-01/02
 │   │   ├── protocol.py              # [done]    WP-01: Typed TextGameEnv Protocol
@@ -152,7 +153,10 @@ AAI-6ed-group-4/
 │       ├── plots.py                 # [done]    WP-J5 [José]: public chart API and four-figure orchestration
 │       ├── plots_common.py          # [done]    WP-J5 [José]: shared validation, clean-split filtering & symlink-safe saving
 │       ├── plots_metrics.py         # [done]    WP-J5 [José]: performance, reliability, and cost charts
-│       └── plots_security.py        # [done]    WP-J5 [José]: ASR / false-positive / win-rate trade-off chart
+│       ├── plots_security.py        # [done]    WP-J5 [José]: ASR / false-positive / win-rate trade-off chart
+│       ├── pipeline_artifacts.py    # [done]    One-shot pipeline config, shard discovery & artifact writers
+│       ├── pipeline.py              # [done]    End-to-end check-eval -> server -> eval -> diagnose -> analyze -> plots -> traces
+│       └── pipeline_cli.py          # [done]    './run pipeline' CLI with detailed zero-argument help guide
 ├── tests/
 │   ├── conftest.py                  # [done]    WP-00/Phase 0: Shared offline fixtures, autouse logger, try_symlink_or_skip
 │   ├── fakes.py                     # [done]    Phase 2: Strictly-typed FakeLLMClient
@@ -169,6 +173,7 @@ AAI-6ed-group-4/
 │   ├── test_trace_viewer.py         # [done]    WP-J3: JSONL traces, loop diagnostics, Markdown & CLI
 │   ├── test_stats.py                # [done]    WP-J4: Statistical invariants, aggregations, reports & CLI
 │   ├── test_plots.py                # [done]    WP-J5: eight non-empty PNG/SVG files via Agg backend
+│   ├── test_pipeline.py             # [done]    ManagedLlamaServer, './run pipeline' & zero-arg help tests
 │   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08, WP-J3..WP-J5 [done]; WP-10..WP-11b [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
@@ -357,7 +362,8 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-14 (`WP-J3` closed — JSONL trace viewer & loop diagnostics):** Added `src/evaluation/trace_viewer.py` to validate JSONL episodes through the shared shard loader, identify consecutive repeated tool actions, and render provenance-aware Markdown transcripts; registered `./run render-trace`. Added isolated tests for JSONL round trips, action loops, secret omission, empty/truncated turns, and `--only-failed`.
 - **2026-12-15 (`WP-J4` closed — statistical engine & report tables):** Added Wilson intervals, task-clustered and paired bootstrap CIs, unbiased pass@k/pass^k metrics, backend-safe condition/security aggregation, generated CSV/Markdown reports, and `./run analyze`; kept the public API in `stats.py` and split aggregation helpers into `stats_aggregate.py` to meet the module-size ceiling. Added property-based and `tmp_path` tests.
 - **2026-12-15 (`WP-J5` closed — publication charts):** Added headless PNG/SVG generators for win rate by tier, pass@k/pass^k, token-cost accuracy, and security/utility trade-off; `generate_all_figures()` composes the WP-J4 aggregations and writes eight non-empty files to its requested output directory. Added offline `tmp_path` acceptance tests.
-- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), and `./run analyze` (`WP-J4`) are available. WP-J5 exposes the requested Python functions; no separate CLI task was specified.
+- **2026-12-20 (`./run pipeline` one-command orchestration):** Added `src/core/server_process.py` (`probe_llm_endpoint`, `ManagedLlamaServer` auto-reusing active endpoints or spawning/cleaning up local `llama-server --jinja` in background), `src/evaluation/pipeline_artifacts.py`, `src/evaluation/pipeline.py`, and `src/evaluation/pipeline_cli.py` (`./run pipeline`, printing a full usage guide when run with zero args). Orchestrates optional `--with-checks`, `check-eval`, multi-condition `eval` sweeps, `diagnose` plain-ASCII/JSON reports, `analyze` CSV/Markdown tables, `WP-J5` 300-DPI PNG/SVG figures, and failed/compromised `render-trace` Markdown transcripts. Verified offline in `tests/test_pipeline.py`.
+- **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), `./run analyze` (`WP-J4`), and `./run pipeline` are available. WP-J5 exposes the requested Python functions; no separate CLI task was specified.
 
 ---
 

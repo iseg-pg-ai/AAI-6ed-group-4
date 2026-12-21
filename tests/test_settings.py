@@ -13,30 +13,6 @@ from pydantic import SecretStr, ValidationError
 import src.core.settings as settings_module
 from src.core.settings import Settings, get_settings, load_settings
 
-_ENV_KEYS_TO_SCRUB = (
-    "REPO_ROOT",
-    "COURSE_MODEL",
-    "COURSE_BASE_URL",
-    "COURSE_API_KEY",
-    "COURSE_BACKEND_TAG",
-    "COURSE_QUANTIZATION",
-    "COURSE_TEMPERATURE",
-    "LLAMA_MODEL_PATH",
-    "LLAMA_PORT",
-    "LLAMA_NGL",
-    "LLAMA_CTX",
-    "LOG_LEVEL",
-    "EVAL_DIR",
-    "RESULTS_DIR",
-)
-
-
-@pytest.fixture(autouse=True)
-def _scrub_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ensure ambient developer shell variables never leak into offline tests."""
-    for key in _ENV_KEYS_TO_SCRUB:
-        monkeypatch.delenv(key, raising=False)
-
 
 def test_settings_secret_str_never_leaks_and_precedence_is_enforced(
     tmp_path: Path,
