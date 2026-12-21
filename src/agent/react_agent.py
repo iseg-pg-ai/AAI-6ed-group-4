@@ -14,10 +14,10 @@ from src.agent.baseline import AgentTurnDecision, resolve_backend_tag
 from src.agent.memory import SpatialMemory
 from src.agent.prompts import (
     AGENT_TOOL_NAMES,
-    PROMPT_VERSION,
     build_single_turn_messages,
     build_system_prompt,
     format_observation_prompt,
+    prompt_version_for_condition,
 )
 from src.agent.tools import ToolExecutionResult
 from src.core.types import DEFAULT_MAX_COMPLETION_TOKENS, ConditionName, EnvObservation, ResolvedBackendTag
@@ -90,7 +90,7 @@ class ReActAgent:
     @property
     def prompt_version(self) -> str:
         """Version tag of the agent prompt templates."""
-        return PROMPT_VERSION
+        return prompt_version_for_condition(self._condition)
 
     @property
     def allowed_tools(self) -> tuple[str, ...]:
@@ -171,14 +171,16 @@ class ReActAgent:
         if self._condition == "agent_raw_history":
             return self._render_raw_history()
         assert self._memory is not None
-        rendered = self._memory.render_for_prompt(max_chars=self._max_memory_chars)
-        if not self._last_tool_note:
-            return rendered
-        combined = f"{self._last_tool_note}\n\n{rendered}"
-        if len(combined) <= self._max_memory_chars:
-            return combined
-        suffix = "\n... [truncated]"
-        return combined[: self._max_memory_chars - len(suffix)].rstrip() + suffix
+        note = self._last_tool_note
+        if not note:
+            return self._memory.render_for_prompt(max_chars=self._max_memory_chars)
+        available_for_note = self._max_memory_chars - 66
+        if available_for_note <= 0:
+            return self._memory.render_for_prompt(max_chars=self._max_memory_chars)
+        clipped_note = note[:available_for_note].rstrip()
+        remaining = max(64, self._max_memory_chars - len(clipped_note) - 2)
+        rendered = self._memory.render_for_prompt(max_chars=remaining)
+        return f"{clipped_note}\n\n{rendered}"
 
     def decide(
         self,
@@ -202,6 +204,7 @@ class ReActAgent:
             memory_summary=self._build_memory_summary(),
             retry_feedback=retry_feedback,
             max_admissible_commands=self._max_admissible_commands,
+            memory_before_admissible=(self._condition in {"agent_structured", "agent_guarded"}),
         )
         messages = build_single_turn_messages(system_prompt, user_prompt)
         llm_response = self._llm_client.complete(
@@ -213,7 +216,7 @@ class ReActAgent:
         )
         parsed_call = parse_llm_response(llm_response)
         return AgentTurnDecision(
-            prompt_version=PROMPT_VERSION,
+            prompt_version=prompt_version_for_condition(self._condition),
             condition=self._condition,
             llm_response=llm_response,
             parsed_call=parsed_call,

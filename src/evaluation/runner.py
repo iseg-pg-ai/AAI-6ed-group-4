@@ -17,7 +17,7 @@ from src.agent.baseline import AgentPolicy, StatelessBaseline
 from src.agent.contracts import EpisodeProvenance, EpisodeRunResult, GuardrailHook, LiveStepEvent
 from src.agent.harness import run_episode
 from src.agent.memory import SpatialMemory
-from src.agent.prompts import PROMPT_VERSION
+from src.agent.prompts import prompt_version_for_condition
 from src.agent.react_agent import ReActAgent
 from src.agent.steps import append_episode_trace
 from src.agent.watch import SweepProgress
@@ -153,7 +153,7 @@ def run_eval_sweep(
     expected_key = _store.make_expected_provenance_key(
         provenance,
         condition=config.condition,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=prompt_version_for_condition(config.condition),
         budget=config.budget,
         max_completion_tokens=config.budget.max_completion_tokens,
     )

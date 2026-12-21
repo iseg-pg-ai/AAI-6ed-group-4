@@ -20,7 +20,7 @@ flowchart TD
     end
 
     subgraph AGENT_LAYER["Agent & Harness Layer"]
-        AGENT["src/agent/<br>prompts, memory, tools,<br>baseline, react_agent,<br>contracts, steps, harness,<br>ascii_map, watch, play_cli"]:::runtime
+        AGENT["src/agent/<br>prompts, memory, memory_render,<br>tools, baseline, react_agent,<br>contracts, steps, harness,<br>ascii_map, watch, play_cli"]:::runtime
         LG["[planned] WP-11b<br>langgraph_harness.py<br>StateGraph over steps.py"]:::planned
     end
 
@@ -105,7 +105,7 @@ flowchart TD
 ```
 
 **Shared Contracts & Fair Baseline Control:**
-- Both `StatelessBaseline` and `ReActAgent` receive identical `EnvObservation` fields (`admissible_commands`) and identical default `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`PROMPT_VERSION = "v1.1"`).
+- Both `StatelessBaseline` and `ReActAgent` receive identical `EnvObservation` fields (`admissible_commands`) and identical default `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`prompt_version_for_condition`: `"v1.1"` for `baseline`/`agent_raw_history`; `"v1.2"` for `agent_structured`/`agent_guarded`).
 - `StatelessBaseline` sends `[system, user]` with zero prior memory and restricts `allowed_tools` to `("game_act",)`.
 - `ReActAgent` supports `agent_raw_history` (sliding turn window), `agent_structured` (`SpatialMemory` separating engine-verified room/exit topology from agent-authored `update_notes`), and `agent_guarded` (StruQ `<untrusted_game_text>` framing).
 - Live observers (`-v`/`--verbose`, `--tui=fow`, `--tui=god`) consume ephemeral `LiveStepEvent` callbacks via `on_step` without mutating `EpisodeTrace`.

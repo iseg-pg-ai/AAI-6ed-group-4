@@ -23,10 +23,12 @@ from src.agent.prompts import (
     AGENT_TOOL_NAMES,
     BASELINE_TOOL_NAMES,
     PROMPT_VERSION,
+    PROMPT_VERSIONS,
     build_single_turn_messages,
     build_system_prompt,
     default_tool_names_for_condition,
     format_observation_prompt,
+    prompt_version_for_condition,
 )
 from src.agent.react_agent import AgentCondition, ReActAgent
 from src.agent.steps import (
@@ -59,6 +61,7 @@ __all__ = [
     "MemorySnapshot",
     "NoOpGuardrailHook",
     "PROMPT_VERSION",
+    "PROMPT_VERSIONS",
     "QAReportRecord",
     "ReActAgent",
     "SpatialMemory",
@@ -75,6 +78,7 @@ __all__ = [
     "finalize_episode_trace",
     "format_observation_prompt",
     "parse_movement_direction",
+    "prompt_version_for_condition",
     "resolve_backend_tag",
     "resolve_sandboxed_jsonl_path",
     "run_approval_gate_step",

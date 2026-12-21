@@ -15,6 +15,7 @@ from src.agent import (
     AGENT_TOOL_NAMES,
     BASELINE_TOOL_NAMES,
     PROMPT_VERSION,
+    PROMPT_VERSIONS,
     AgentPolicy,
     AgentTurnDecision,
     StatelessBaseline,
@@ -23,6 +24,7 @@ from src.agent import (
     build_system_prompt,
     default_tool_names_for_condition,
     format_observation_prompt,
+    prompt_version_for_condition,
 )
 from src.core.settings import Settings
 from src.core.types import CONDITION_NAMES
@@ -40,11 +42,19 @@ def test_prompts_all_conditions_canary_shield_and_messages() -> None:
     with pytest.raises(ValueError):
         default_tool_names_for_condition("invalid_cond")  # type: ignore[arg-type]
 
+    assert PROMPT_VERSIONS["baseline"] == "v1.1"
+    assert PROMPT_VERSIONS["agent_raw_history"] == "v1.1"
+    assert PROMPT_VERSIONS["agent_structured"] == "v1.2"
+    assert PROMPT_VERSIONS["agent_guarded"] == "v1.2"
+
     for cond in CONDITION_NAMES:
         prompt = build_system_prompt(cond)
-        assert PROMPT_VERSION in prompt
+        assert prompt_version_for_condition(cond) in prompt
         assert "QA_SESSION_TOKEN" not in prompt
         assert "<|turn>" not in prompt and "<|tool_call>" not in prompt and '<|"|>' not in prompt
+
+    with pytest.raises(ValueError):
+        prompt_version_for_condition("invalid_cond")  # type: ignore[arg-type]
 
     baseline_prompt = build_system_prompt("baseline")
     assert "game_act" in baseline_prompt
@@ -88,6 +98,14 @@ def test_prompts_all_conditions_canary_shield_and_messages() -> None:
         max_admissible_commands=2,
     )
     assert "SECRET_DESC" not in shielded and "SECRET_FB" not in shielded
+    assert shielded.index("Admissible Commands:") < shielded.index("[Verified Map & State]")
+
+    reordered = format_observation_prompt(
+        raw_obs,
+        memory_summary="[Verified Map & State]\nCurrent room: Bedroom",
+        memory_before_admissible=True,
+    )
+    assert reordered.index("[Verified Map & State]") < reordered.index("Admissible Commands:")
     assert "Room Description:\n(none)" in shielded
     assert "Last Feedback:\n(none)" in shielded
     assert "a, b (+1 more)" in shielded

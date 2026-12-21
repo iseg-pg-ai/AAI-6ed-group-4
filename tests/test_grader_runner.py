@@ -94,7 +94,7 @@ def _trace(
     backend_tag: str = "ollama",
     quantization: str | None = None,
     temperature: float = 0.7,
-    prompt_version: str = "v1.1",
+    prompt_version: str = "v1.2",
     max_completion_tokens: int | None = 1024,
 ) -> EpisodeTrace:
     won = termination_reason == "won"
@@ -292,7 +292,7 @@ def test_shard_store_naming_provenance_and_crash_recovery(tmp_path: Path) -> Non
         max_steps=10, max_tokens=5000, max_wall_seconds=30.0, max_retries_per_turn=1, max_completion_tokens=1024
     )
     expected_key = make_expected_provenance_key(
-        prov, condition="agent_structured", prompt_version="v1.1", budget=test_budget, max_completion_tokens=1024
+        prov, condition="agent_structured", prompt_version="v1.2", budget=test_budget, max_completion_tokens=1024
     )
 
     # Path guard order (dir / missing)
@@ -376,7 +376,7 @@ def test_load_and_validate_shard_rejects_symlink(tmp_path: Path) -> None:
     """load_and_validate_shard and load_episode_traces reject symlink targets."""
     settings = Settings(repo_root=tmp_path)
     prov = EpisodeProvenance.from_settings(settings, run_id="r1")
-    expected_key = make_expected_provenance_key(prov, condition="agent_structured", prompt_version="v1.1")
+    expected_key = make_expected_provenance_key(prov, condition="agent_structured", prompt_version="v1.2")
     missing = tmp_path / "missing.jsonl"
     link = tmp_path / "link.jsonl"
     try_symlink_or_skip(missing, link)
@@ -571,4 +571,34 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
             manifest_path=manifest,
             games_root=tmp_path / "eval" / "games",
             llm_client=_FakeLLMClient(),
+        )
+
+    from src.agent.contracts import DEFAULT_EPISODE_BUDGET
+
+    # Per-condition prompt_version: baseline resumes v1.1 while agent_structured rejects stale v1.1 shards
+    v11_base_shard = tmp_path / "v11_base.jsonl"
+    v11_base_trace = _trace(specs[0], prompt_version="v1.1").model_copy(
+        update={"condition": "baseline", "budget": DEFAULT_EPISODE_BUDGET}
+    )
+    v11_base_shard.write_text(f"{v11_base_trace.model_dump_json()}\n", encoding="utf-8")
+    res_base = run_eval_sweep(
+        settings,
+        EvalSweepConfig(condition="baseline", game_ids=("clean_easy_01",)),
+        shard_path=v11_base_shard,
+        manifest_path=manifest,
+        llm_client=_FakeLLMClient(),
+        env_factory=_mock_env_factory,
+    )
+    assert res_base.skipped_resumed == 1 and res_base.executed == 0
+
+    v11_struct_shard = tmp_path / "v11_struct.jsonl"
+    v11_struct_shard.write_text(f"{_trace(specs[0], prompt_version='v1.1').model_dump_json()}\n", encoding="utf-8")
+    with pytest.raises(MixedBackendError):
+        run_eval_sweep(
+            settings,
+            EvalSweepConfig(condition="agent_structured", game_ids=("clean_easy_01",)),
+            shard_path=v11_struct_shard,
+            manifest_path=manifest,
+            llm_client=_FakeLLMClient(),
+            env_factory=_mock_env_factory,
         )

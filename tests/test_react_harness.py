@@ -480,3 +480,28 @@ def test_hypothesis_react_agent_raw_history_and_memory_stay_bounded(entries: lis
         agent.observe_outcome(dummy_dec, ToolExecutionResult(tool_name="game_act", ok=True, feedback=text))
     rendered = agent._render_raw_history()  # pyright: ignore[reportPrivateUsage]
     assert rendered is not None and len(rendered) <= max_history_chars
+
+
+def test_react_agent_v12_prompt_ordering_and_min_memory_floor() -> None:
+    """agent_structured emits v1.2 with memory before Admissible Commands and never drops below 64 chars."""
+    client = FakeLLMClient([make_llm_response("game_act", '{"command": "look"}')] * 2)
+    agent = ReActAgent(client, condition="agent_structured", max_memory_chars=64)
+    assert agent.prompt_version == "v1.2"
+
+    dec = agent.decide(make_obs(step=0))
+    assert dec.prompt_version == "v1.2"
+    user_msg = str(client.calls[0]["messages"][1]["content"])
+    assert user_msg.index("[Verified Map & State]") < user_msg.index("Admissible Commands:")
+
+    # Invalid game_act triggers _last_tool_note; max_memory_chars=64 must clamp note instead of raising ValueError
+    agent.observe_outcome(
+        dec,
+        ToolExecutionResult(
+            tool_name="game_act",
+            ok=False,
+            feedback="You can't go that way.",
+            observation=make_obs(step=1),
+        ),
+    )
+    summary = agent._build_memory_summary()  # pyright: ignore[reportPrivateUsage]
+    assert summary is not None and len(summary) <= 64 and "[Verified Map & State]" in summary

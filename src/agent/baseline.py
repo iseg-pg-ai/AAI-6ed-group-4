@@ -12,10 +12,10 @@ from pydantic import BaseModel, ConfigDict
 
 from src.agent.prompts import (
     BASELINE_TOOL_NAMES,
-    PROMPT_VERSION,
     build_single_turn_messages,
     build_system_prompt,
     format_observation_prompt,
+    prompt_version_for_condition,
 )
 from src.agent.tools import ToolExecutionResult
 from src.core.types import (
@@ -149,7 +149,7 @@ class StatelessBaseline:
     @property
     def prompt_version(self) -> str:
         """Version tag of the baseline prompt templates."""
-        return PROMPT_VERSION
+        return prompt_version_for_condition("baseline")
 
     @property
     def allowed_tools(self) -> tuple[str, ...]:
@@ -215,7 +215,7 @@ class StatelessBaseline:
             )
 
         return AgentTurnDecision(
-            prompt_version=PROMPT_VERSION,
+            prompt_version=prompt_version_for_condition("baseline"),
             condition="baseline",
             llm_response=llm_response,
             parsed_call=parsed_call,
