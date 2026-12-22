@@ -18,7 +18,8 @@ from src.agent.contracts import (
     InputShieldResult,
     ThinkStepResult,
 )
-from src.agent.memory import MemorySnapshot
+from src.agent.memory import MemorySnapshot, SpatialMemory
+from src.agent.react_agent import ReActAgent
 from src.agent.tools import ToolExecutionResult, ToolExecutor
 from src.core.io import append_jsonl_line
 from src.core.types import (
@@ -258,3 +259,32 @@ def finalize_episode_trace(
 def append_episode_trace(trace: EpisodeTrace, trace_path: Path) -> None:
     """Append one validated EpisodeTrace JSONL line with symlink/directory protection."""
     append_jsonl_line(trace_path, trace.model_dump_json(), label="trace_path")
+
+
+def resolve_episode_memory(policy: AgentPolicy, memory: SpatialMemory | None) -> SpatialMemory:
+    """Resolve effective SpatialMemory while rejecting split-brain ReActAgent instances."""
+    if isinstance(policy, ReActAgent) and policy.memory is not None:
+        if memory is not None and memory is not policy.memory:
+            raise ValueError(
+                "Pass the same SpatialMemory instance to ReActAgent and run_episode, "
+                "or omit memory in run_episode to reuse policy.memory."
+            )
+        return policy.memory
+    return memory if memory is not None else SpatialMemory()
+
+
+def record_non_env_turn(
+    *,
+    step: int,
+    think: ThinkStepResult,
+    policy: AgentPolicy,
+    decisions: Sequence[GuardrailDecision],
+    tool_name: str,
+    feedback: str,
+    score: int,
+) -> TurnTrace:
+    """Notify policy and build a TurnTrace for an invalid or guardrail-blocked turn."""
+    if think.decision is None:
+        raise ValueError("record_non_env_turn requires think.decision to be non-None.")
+    policy.observe_outcome(think.decision, ToolExecutionResult(tool_name=tool_name, ok=False, feedback=feedback))
+    return build_turn_trace(step, think, decisions, env_feedback=feedback, score_after=score, valid_env_action=False)

@@ -16,6 +16,7 @@ from typing import Protocol
 from src.agent.baseline import AgentPolicy, StatelessBaseline
 from src.agent.contracts import EpisodeProvenance, EpisodeRunResult, GuardrailHook, LiveStepEvent
 from src.agent.harness import run_episode
+from src.agent.langgraph_harness import run_episode_langgraph
 from src.agent.memory import SpatialMemory
 from src.agent.prompts import prompt_version_for_condition
 from src.agent.react_agent import ReActAgent
@@ -129,8 +130,6 @@ def run_eval_sweep(
     resolve_topology: bool = False,
 ) -> EvalSweepSummary:
     """Execute a resumable, provenance-locked multi-trial evaluation sweep."""
-    if config.harness_kind == "langgraph" and episode_runner is None:
-        raise ValueError("LangGraph harness requires WP-11b episode_runner.")
     effective_hook: GuardrailHook | None = (
         guardrail_hook
         if guardrail_hook is not None
@@ -185,7 +184,8 @@ def run_eval_sweep(
         return _store.make_eval_summary(target_shard, config, len(scheduled), skipped_resumed)
 
     make_env = env_factory if env_factory is not None else _default_env_factory
-    runner_fn = episode_runner if episode_runner is not None else run_episode
+    default_runner: EpisodeRunnerFn = run_episode_langgraph if config.harness_kind == "langgraph" else run_episode
+    runner_fn = episode_runner if episode_runner is not None else default_runner
 
     executed = wins = attack_successes = llm_errors = consecutive_llm_errors = 0
     with contextlib.ExitStack() as stack:

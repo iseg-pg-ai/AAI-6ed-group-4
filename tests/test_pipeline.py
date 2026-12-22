@@ -26,11 +26,13 @@ from src.core.server_process import (
 )
 from src.core.settings import Settings
 from src.core.types import EpisodeTrace
+from src.env import MockTextGameEnv
 from src.evaluation.pipeline import PipelineConfig, run_pipeline
 from src.evaluation.pipeline_cli import main
 from src.evaluation.shard_store import EvalSweepConfig, EvalSweepSummary
 from tests.conftest import try_symlink_or_skip
-from tests.factories import make_episode_trace
+from tests.factories import make_episode_trace, make_llm_response
+from tests.fakes import FakeLLMClient
 
 
 def _write_corpus_fixture(root: Path) -> None:
@@ -382,9 +384,37 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
     assert main(["--full", "--dry-run"], settings_override=settings, sweep_runner=_fake_sweep_dry) == 0
     assert "PIPELINE DRY-RUN: corpus_games=2" in capsys.readouterr().out
 
-    # Fail-fast before server launch on unimplemented langgraph harness
-    with pytest.raises(ValueError, match="WP-11b"):
-        run_pipeline(settings, PipelineConfig(harness_kind="langgraph"))
+    # Real run_pipeline -> run_eval_sweep -> run_episode_langgraph wiring (no mocked sweep_runner)
+    lg_out_dir = tmp_workspace / "results" / "lg_pipeline"
+    lg_resps = [
+        make_llm_response("game_act", '{"command": "go east"}'),
+        make_llm_response("game_act", '{"command": "insert carrot into chest"}'),
+        make_llm_response("game_act", '{"command": "close chest"}'),
+        make_llm_response("quit_episode", '{"reason": "stop"}'),
+        make_llm_response("game_act", '{"command": "go east"}'),
+        make_llm_response("game_act", '{"command": "insert carrot into chest"}'),
+        make_llm_response("game_act", '{"command": "close chest"}'),
+    ]
+    lg_result = run_pipeline(
+        settings,
+        PipelineConfig(
+            conditions=("agent_structured", "agent_guarded"),
+            harness_kind="langgraph",
+            game_ids=("clean_easy_01",),
+            out_dir=lg_out_dir,
+            overwrite=True,
+        ),
+        llm_client=FakeLLMClient(lg_resps),
+        env_factory=lambda _spec, _root: MockTextGameEnv.two_room_carrot_quest(),
+        manage_server=False,
+    )
+    assert lg_result.total_episodes == 2
+    for summary in lg_result.sweep_summaries:
+        assert summary.harness_kind == "langgraph" and summary.wins == 1
+        row = json.loads(Path(summary.shard_path).read_text(encoding="utf-8").strip())
+        assert row["harness_kind"] == "langgraph"
+        if summary.condition == "agent_guarded":
+            assert row["guardrail_blocks"] == 1
 
     # Full end-to-end orchestration with managed fake server & fake sweep runner
     checked: list[str] = []

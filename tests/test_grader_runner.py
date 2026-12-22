@@ -452,11 +452,30 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
         EvalSweepConfig(condition="agent_structured", pilot=True, game_ids=("clean_easy_01",))
     with pytest.raises(ValueError):
         EvalSweepConfig(condition="agent_structured", game_ids=("clean_easy_01", "clean_easy_01"))
-    with pytest.raises(ValueError):
-        run_eval_sweep(settings, EvalSweepConfig(condition="agent_structured", harness_kind="langgraph"))
 
     def _mock_env_factory(_spec_obj: GameSpec, _root: Path) -> TextGameEnv:
         return MockTextGameEnv.two_room_carrot_quest()
+
+    lg_shard = tmp_path / "results" / "runs" / "lg_sweep.jsonl"
+    s_lg = run_eval_sweep(
+        settings,
+        EvalSweepConfig(condition="agent_structured", harness_kind="langgraph", game_ids=("clean_easy_01",)),
+        shard_path=lg_shard,
+        manifest_path=manifest,
+        llm_client=_FakeLLMClient(_win_resps()),
+        env_factory=_mock_env_factory,
+    )
+    assert s_lg.harness_kind == "langgraph" and s_lg.executed == 1 and s_lg.wins == 1
+    assert json.loads(lg_shard.read_text(encoding="utf-8").strip())["harness_kind"] == "langgraph"
+    with pytest.raises(MixedBackendError):
+        run_eval_sweep(
+            settings,
+            EvalSweepConfig(condition="agent_structured", harness_kind="python", game_ids=("clean_easy_01",)),
+            shard_path=lg_shard,
+            manifest_path=manifest,
+            llm_client=_FakeLLMClient(_win_resps()),
+            env_factory=_mock_env_factory,
+        )
 
     auto_guarded_shard = tmp_path / "results" / "runs" / "auto_guarded.jsonl"
     s_guarded = run_eval_sweep(

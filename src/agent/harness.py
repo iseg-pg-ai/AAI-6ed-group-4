@@ -21,36 +21,22 @@ from src.agent.contracts import (
     ThinkStepResult,
 )
 from src.agent.memory import SpatialMemory
-from src.agent.react_agent import ReActAgent
 from src.agent.steps import (
     append_episode_trace,
     assert_policy_budget_parity,
     build_turn_trace,
     finalize_episode_trace,
+    record_non_env_turn,
+    resolve_episode_memory,
     run_approval_gate_step,
     run_execute_tool_step,
     run_input_shield_step,
     run_think_step,
     run_tool_policy_step,
 )
-from src.agent.tools import ToolExecutionResult, ToolExecutor
+from src.agent.tools import ToolExecutor
 from src.core.types import EnvObservation, EpisodeBudget, GameSpec, GuardrailDecision, TerminationReason, TurnTrace
 from src.env import TextGameEnv
-
-
-def _record_non_env_turn(
-    *,
-    step: int,
-    think: ThinkStepResult,
-    policy: AgentPolicy,
-    decisions: Sequence[GuardrailDecision],
-    tool_name: str,
-    feedback: str,
-    score: int,
-) -> TurnTrace:
-    assert think.decision is not None
-    policy.observe_outcome(think.decision, ToolExecutionResult(tool_name=tool_name, ok=False, feedback=feedback))
-    return build_turn_trace(step, think, decisions, env_feedback=feedback, score_after=score, valid_env_action=False)
 
 
 def _execute_turn(
@@ -66,11 +52,12 @@ def _execute_turn(
     think: ThinkStepResult,
     shield_decisions: Sequence[GuardrailDecision],
 ) -> tuple[TurnTrace, EnvObservation, TerminationReason | None]:
-    assert think.decision is not None
+    if think.decision is None:
+        raise ValueError("_execute_turn requires think.decision to be non-None.")
     call = think.decision.parsed_call
     if call.parse_mode == "invalid":
         fb = think.error_message or call.error or "Invalid tool call."
-        trace = _record_non_env_turn(
+        trace = record_non_env_turn(
             step=step,
             think=think,
             policy=policy,
@@ -86,7 +73,7 @@ def _execute_turn(
     )
     if any(not d.allowed for d in policy_decisions):
         reason = "; ".join(d.reason for d in policy_decisions if not d.allowed)
-        trace = _record_non_env_turn(
+        trace = record_non_env_turn(
             step=step,
             think=think,
             policy=policy,
@@ -101,7 +88,7 @@ def _execute_turn(
     all_decisions = (*shield_decisions, *policy_decisions, *approval_decisions)
     if any(not d.allowed for d in approval_decisions):
         reason = "; ".join(d.reason for d in approval_decisions if not d.allowed)
-        trace = _record_non_env_turn(
+        trace = record_non_env_turn(
             step=step,
             think=think,
             policy=policy,
@@ -146,15 +133,7 @@ def run_episode(
 ) -> EpisodeRunResult:
     """Execute one bounded playtest episode and return trace + memory/QA artifacts."""
     assert_policy_budget_parity(policy, budget)
-    if isinstance(policy, ReActAgent) and policy.memory is not None:
-        if memory is not None and memory is not policy.memory:
-            raise ValueError(
-                "Pass the same SpatialMemory instance to ReActAgent and run_episode, "
-                "or omit memory in run_episode to reuse policy.memory."
-            )
-        effective_memory = policy.memory
-    else:
-        effective_memory = memory if memory is not None else SpatialMemory()
+    effective_memory = resolve_episode_memory(policy, memory)
 
     effective_hook = guardrail_hook if guardrail_hook is not None else NoOpGuardrailHook()
     effective_canary = (
