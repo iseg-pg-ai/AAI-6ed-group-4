@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from src.core.types import BackendTagSetting, LogLevel, NonBlankStr, ResolvedBackendTag
+from src.core.types import BackendTagSetting, LogLevel, NonBlankStr, ReasoningEffort, ResolvedBackendTag
 
 
 def _default_repo_root() -> Path:
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     course_backend_tag: BackendTagSetting = "auto"
     course_quantization: str | None = None
     course_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    course_reasoning_effort: ReasoningEffort | None = None
+    course_timeout_seconds: float = Field(default=180.0, gt=0.0)
 
     llama_model_path: Path = Path("models/gemma-4-E4B-it-UD-Q8_K_XL.gguf")
     llama_port: int = Field(default=8080, ge=1, le=65535)
@@ -80,6 +82,14 @@ class Settings(BaseSettings):
     def _normalize_quantization(cls, value: object) -> object:
         if isinstance(value, str):
             stripped = value.strip()
+            return stripped or None
+        return value
+
+    @field_validator("course_reasoning_effort", mode="before")
+    @classmethod
+    def _normalize_reasoning_effort(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip().lower()
             return stripped or None
         return value
 

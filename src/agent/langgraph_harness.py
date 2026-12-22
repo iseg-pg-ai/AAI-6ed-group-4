@@ -186,7 +186,8 @@ def run_episode_langgraph(
     deadline = started + budget.max_wall_seconds
     policy.reset()
     effective_memory.reset()
-    obs = env.reset()
+    initial_obs = env.reset()
+    obs = initial_obs
     executor = ToolExecutor(
         env, effective_memory, game_id=game_spec.game_id, qa_report_path=qa_report_path, sandbox_dir=sandbox_dir
     )
@@ -238,6 +239,7 @@ def run_episode_langgraph(
         termination_reason=final_state.termination_reason,
         total_llm_calls=final_state.total_llm_calls,
         wall_seconds=clock() - started,
+        initial_obs=initial_obs,
     )
     if trace_path is not None:
         append_episode_trace(trace, trace_path)

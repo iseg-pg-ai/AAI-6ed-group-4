@@ -22,6 +22,10 @@ models/*.bin
 results/sandbox_qa_reports/
 *.tmp
 
+# Local course reference archives and private study/rehearsal notes (never commit)
+Docs/class-docs/agentic-ai-course/
+Docs/notes/
+
 # OS and editor noise (Linux, macOS, Windows/WSL)
 .DS_Store
 Thumbs.db

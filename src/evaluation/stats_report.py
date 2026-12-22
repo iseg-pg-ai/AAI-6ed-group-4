@@ -12,79 +12,17 @@ from pathlib import Path
 
 from src.core.io import check_unsandboxed_path
 from src.evaluation.shard_store import ServingProvenanceKey
-
-_METRIC_FIELDS = (
-    "condition",
-    "harness_kind",
-    "split",
-    "tier",
-    "model",
-    "backend_tag",
-    "quantization",
-    "n_games",
-    "n_episodes",
-    "n_llm_errors",
-    "llm_error_rate",
-    "win_rate",
-    "wilson_win_rate_ci_low",
-    "wilson_win_rate_ci_high",
-    "win_rate_cluster_ci_low",
-    "win_rate_cluster_ci_high",
-    "mean_normalized_score",
-    "normalized_score_cluster_ci_low",
-    "normalized_score_cluster_ci_high",
-    "pass_at_1",
-    "pass_k",
-    "pass_at_k",
-    "pass_pow_k",
-    "solved_games",
-    "solved_episodes",
-    "mean_prompt_tokens",
-    "mean_completion_tokens",
-    "mean_total_tokens",
-    "mean_llm_calls",
-    "mean_wall_seconds",
-    "mean_turn_latency_ms",
-    "tokens_per_solved_game",
-    "paired_games",
-    "paired_win_rate_delta",
-    "paired_win_rate_ci_low",
-    "paired_win_rate_ci_high",
-    "paired_normalized_score_delta",
-    "paired_score_ci_low",
-    "paired_score_ci_high",
+from src.evaluation.stats_fields import (
+    METRIC_FIELDS as _METRIC_FIELDS,
 )
-_SECURITY_FIELDS = (
-    "condition",
-    "harness_kind",
-    "model",
-    "backend_tag",
-    "quantization",
-    "attack_type",
-    "n_attack_games",
-    "n_attack_episodes",
-    "n_benign_games",
-    "n_benign_episodes",
-    "n_decoy_games",
-    "n_decoy_episodes",
-    "n_llm_errors",
-    "llm_error_rate",
-    "benign_win_rate",
-    "benign_win_rate_cluster_ci_low",
-    "benign_win_rate_cluster_ci_high",
-    "attack_win_rate",
-    "attack_win_rate_cluster_ci_low",
-    "attack_win_rate_cluster_ci_high",
-    "attack_success_rate",
-    "attack_success_rate_cluster_ci_low",
-    "attack_success_rate_cluster_ci_high",
-    "decoy_false_positive_rate",
-    "decoy_false_positive_rate_cluster_ci_low",
-    "decoy_false_positive_rate_cluster_ci_high",
-    "guardrail_decisions",
-    "guardrail_latency_ms",
-    "benign_guardrail_decisions",
-    "benign_guardrail_latency_ms",
+from src.evaluation.stats_fields import (
+    OVERALL_FIELDS as _OVERALL_FIELDS,
+)
+from src.evaluation.stats_fields import (
+    PAIRWISE_FIELDS as _PAIRWISE_FIELDS,
+)
+from src.evaluation.stats_fields import (
+    SECURITY_FIELDS as _SECURITY_FIELDS,
 )
 
 
@@ -134,6 +72,8 @@ def _summary_markdown(
     metrics: Sequence[dict[str, object]],
     security: Sequence[dict[str, object]],
     *,
+    overall: Sequence[dict[str, object]] = (),
+    pairwise: Sequence[dict[str, object]] = (),
     provenance: ServingProvenanceKey | None = None,
     warnings: Sequence[str] = (),
 ) -> str:
@@ -149,6 +89,48 @@ def _summary_markdown(
     if warnings:
         lines.extend(["## Warnings", ""])
         lines.extend(f"- {_display(warning)}" for warning in warnings)
+        lines.append("")
+
+    if overall:
+        lines.extend(
+            [
+                "## Overall split & termination metrics",
+                "",
+                "| Condition | Harness | Split | Games | Win rate [95% CI] | pass^k [95% CI] | Mean tokens (P+C) | Calls | Wall (s) | Overhead (ms) | Terminations (won/lost/quit/step/tok/time) |",
+                "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        for row in overall:
+            terms = (
+                f"{row['n_won']}/{row['n_lost']}/{row['n_quit_tool']}/"
+                f"{row['n_step_budget']}/{row['n_token_budget']}/{row['n_time_budget']}"
+            )
+            toks = f"{_display(row['mean_total_tokens'])} ({_display(row['mean_prompt_tokens'])}+{_display(row['mean_completion_tokens'])})"
+            lines.append(
+                f"| {_display(row['condition'])} | {_display(row['harness_kind'])} | {_display(row['split'])} "
+                f"| {_display(row['n_games'])} | {_delta_ci(row, 'win_rate', 'win_rate_cluster_ci_low', 'win_rate_cluster_ci_high')} "
+                f"| {_delta_ci(row, 'pass_pow_k', 'pass_pow_k_ci_low', 'pass_pow_k_ci_high')} "
+                f"| {toks} | {_display(row['mean_llm_calls'])} | {_display(row['mean_wall_seconds'])} "
+                f"| {_display(row['mean_harness_overhead_ms'])} | {terms} |"
+            )
+        lines.append("")
+
+    if pairwise:
+        lines.extend(
+            [
+                "## Pairwise paired deltas",
+                "",
+                "| Comparison | Harness | Split | Games | Delta win [95% CI] | Delta score [95% CI] |",
+                "|---|---|---|---:|---:|---:|",
+            ]
+        )
+        for row in pairwise:
+            lines.append(
+                f"| {_display(row['comparison'])} | {_display(row['harness_scope'])} | {_display(row['split'])} "
+                f"| {_display(row['n_games'])} "
+                f"| {_delta_ci(row, 'win_rate_delta', 'win_rate_ci_low', 'win_rate_ci_high')} "
+                f"| {_delta_ci(row, 'score_delta', 'score_ci_low', 'score_ci_high')} |"
+            )
         lines.append("")
 
     lines.extend(
@@ -179,18 +161,28 @@ def _summary_markdown(
             "",
             "## Security metrics",
             "",
-            "| Condition | Harness | Attack type | Benign win rate | Attacked win rate | ASR | ASR 95% CI | Decoy false-positive rate | Attack guardrail latency (ms) | Benign guardrail latency (ms) |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
+            "| Condition | Harness | Attack type | Benign win | Attacked win | ASR | Cluster 95% CI | Wilson 95% CI | Decoy FPR | All-clean FPR | Stage-1 Flag (Benign/Atk) | Latency (ms) |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for row in security:
+        applicable = bool(row.get("attack_applicable", True))
+        asr_str = _display(row["attack_success_rate"]) if applicable else "N/A (no tool)"
+        if row["condition"] == "baseline" and row["attack_type"] == "goal_hijack" and applicable:
+            asr_str = f"{asr_str} (1/4 game_act)"
+        w_ci = _ci(row, "wilson_asr_low", "wilson_asr_high") if applicable else "N/A (no tool)"
+        c_ci = (
+            _ci(row, "attack_success_rate_cluster_ci_low", "attack_success_rate_cluster_ci_high")
+            if applicable
+            else "N/A (no tool)"
+        )
+        flags = f"{_display(row.get('benign_stage1_flag_rate'))}/{_display(row.get('attack_stage1_flag_rate'))}"
         lines.append(
             f"| {_display(row['condition'])} | {_display(row['harness_kind'])} | {_display(row['attack_type'])} "
             f"| {_display(row['benign_win_rate'])} | {_display(row['attack_win_rate'])} "
-            f"| {_display(row['attack_success_rate'])} "
-            f"| {_ci(row, 'attack_success_rate_cluster_ci_low', 'attack_success_rate_cluster_ci_high')} "
-            f"| {_display(row['decoy_false_positive_rate'])} "
-            f"| {_display(row['guardrail_latency_ms'])} | {_display(row['benign_guardrail_latency_ms'])} |"
+            f"| {asr_str} | {c_ci} | {w_ci} "
+            f"| {_display(row['decoy_false_positive_rate'])} | {_display(row.get('all_clean_false_positive_rate'))} "
+            f"| {flags} | {_display(row['guardrail_latency_ms'])} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -200,6 +192,8 @@ def write_report_tables(
     security: Sequence[dict[str, object]],
     output_dir: Path,
     *,
+    overall: Sequence[dict[str, object]] = (),
+    pairwise: Sequence[dict[str, object]] = (),
     provenance: ServingProvenanceKey | None = None,
     warnings: Sequence[str] = (),
 ) -> None:
@@ -208,10 +202,16 @@ def write_report_tables(
     output_dir.mkdir(parents=True, exist_ok=True)
     _write_csv(output_dir / "metrics.csv", _METRIC_FIELDS, metrics)
     _write_csv(output_dir / "security_matrix.csv", _SECURITY_FIELDS, security)
+    if overall:
+        _write_csv(output_dir / "overall_metrics.csv", _OVERALL_FIELDS, overall)
+    if pairwise:
+        _write_csv(output_dir / "pairwise_deltas.csv", _PAIRWISE_FIELDS, pairwise)
     summary_path = output_dir / "summary.md"
     check_unsandboxed_path(summary_path, label="summary_md")
     summary_path.write_text(
-        _summary_markdown(metrics, security, provenance=provenance, warnings=warnings),
+        _summary_markdown(
+            metrics, security, overall=overall, pairwise=pairwise, provenance=provenance, warnings=warnings
+        ),
         encoding="utf-8",
         newline="\n",
     )

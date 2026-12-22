@@ -175,15 +175,34 @@ def aggregate_security_metrics(
 
 
 def write_tables(traces: Sequence[EpisodeTrace], output_dir: Path) -> None:
-    """Write generated condition metrics, security matrix, and summary Markdown."""
+    """Write generated condition metrics, security matrix, overall/pairwise CSVs, and summary Markdown."""
     provenance = _ensure_single_backend(traces)
     metrics = aggregate_condition_metrics(traces)
     security = aggregate_security_metrics(traces)
+    from src.evaluation.shard_store import load_manifest_specs
     from src.evaluation.stats_aggregate import collect_comparability_warnings
     from src.evaluation.stats_report import write_report_tables
+    from src.evaluation.stats_summary import aggregate_overall_split_metrics, aggregate_pairwise_deltas
 
+    paired_map: dict[str, str] = {}
+    manifest_path = Path("eval/manifest.json")
+    if manifest_path.is_file():
+        for spec in load_manifest_specs(manifest_path):
+            if spec.paired_clean_id is not None:
+                paired_map[spec.game_id] = spec.paired_clean_id
+
+    overall = aggregate_overall_split_metrics(traces)
+    pairwise = aggregate_pairwise_deltas(traces, paired_clean_by_attack=paired_map or None)
     warnings = collect_comparability_warnings(traces)
-    write_report_tables(metrics, security, output_dir, provenance=provenance, warnings=warnings)
+    write_report_tables(
+        metrics,
+        security,
+        output_dir,
+        overall=overall,
+        pairwise=pairwise,
+        provenance=provenance,
+        warnings=warnings,
+    )
 
 
 def main(argv: Sequence[str] | None = None, settings_override: Settings | None = None) -> int:

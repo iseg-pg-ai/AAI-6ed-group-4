@@ -21,10 +21,20 @@ from openai.types.chat import (
     ChatCompletionToolChoiceOptionParam,
     ChatCompletionToolUnionParam,
 )
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from openai.types.shared import ReasoningEffort as OpenAIReasoningEffort
+from pydantic import SecretStr
 
 from src.core.settings import Settings
-from src.core.types import NonBlankStr, ResolvedBackendTag
+from src.core.types import ReasoningEffort, ResolvedBackendTag
+from src.llm.response_extract import (
+    LLMResponse as LLMResponse,
+)
+from src.llm.response_extract import (
+    NativeToolCall as NativeToolCall,
+)
+from src.llm.response_extract import (
+    extract_llm_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,32 +48,6 @@ class LLMClientError(RuntimeError):
         self.status_code = status_code
 
 
-class NativeToolCall(BaseModel):
-    """Normalized native OpenAI function tool call returned by an inference provider."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-
-    name: str
-    arguments_json: str
-    call_id: str | None = None
-
-
-class LLMResponse(BaseModel):
-    """Immutable normalized inference response consumed by tool_parser.py and agents."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-
-    content: str
-    tool_calls: tuple[NativeToolCall, ...] = ()
-    prompt_tokens: int = Field(default=0, ge=0)
-    completion_tokens: int = Field(default=0, ge=0)
-    latency_ms: float = Field(default=0.0, ge=0.0)
-    model: NonBlankStr
-    backend_tag: ResolvedBackendTag
-    finish_reason: str | None = None
-    reasoning_content: str | None = None
-
-
 class _CompletionsAPI(Protocol):
     def create(
         self,
@@ -74,6 +58,7 @@ class _CompletionsAPI(Protocol):
         tool_choice: ChatCompletionToolChoiceOptionParam | Omit = ...,
         temperature: float | None | Omit = ...,
         max_tokens: int | None | Omit = ...,
+        reasoning_effort: OpenAIReasoningEffort | Omit = ...,
     ) -> ChatCompletion: ...
 
 
@@ -130,12 +115,13 @@ class OpenAICompatibleClient:
         self,
         settings: Settings,
         *,
-        timeout_seconds: float = 60.0,
+        timeout_seconds: float | None = None,
         max_retries: int = 2,
         sdk_client: _OpenAISDKClient | None = None,
     ) -> None:
-        if isinstance(timeout_seconds, bool) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0.0:
-            raise ValueError(f"timeout_seconds must be a finite float > 0, got {timeout_seconds!r}")
+        effective_timeout = settings.course_timeout_seconds if timeout_seconds is None else timeout_seconds
+        if isinstance(effective_timeout, bool) or not math.isfinite(effective_timeout) or effective_timeout <= 0.0:
+            raise ValueError(f"timeout_seconds must be a finite float > 0, got {effective_timeout!r}")
         if isinstance(max_retries, bool) or max_retries < 0:
             raise ValueError(f"max_retries must be a non-negative integer, got {max_retries!r}")
 
@@ -143,6 +129,7 @@ class OpenAICompatibleClient:
         self.backend_tag: ResolvedBackendTag = settings.resolved_backend_tag
         self.base_url_host: str = settings.base_url_host
         self.default_temperature: float = settings.course_temperature
+        self.reasoning_effort: ReasoningEffort | None = settings.course_reasoning_effort
         self._api_key: SecretStr = settings.course_api_key
         self._closed = False
 
@@ -152,7 +139,7 @@ class OpenAICompatibleClient:
             self._client = OpenAI(
                 api_key=self._api_key.get_secret_value(),
                 base_url=settings.course_base_url,
-                timeout=timeout_seconds,
+                timeout=effective_timeout,
                 max_retries=max_retries,
             )
 
@@ -196,14 +183,25 @@ class OpenAICompatibleClient:
 
         started = time.perf_counter()
         try:
-            response = self._client.chat.completions.create(
-                model=self.model,
-                messages=list(messages),
-                tools=effective_tools,
-                tool_choice=effective_choice,
-                temperature=effective_temp,
-                max_tokens=effective_max_tokens,
-            )
+            if self.reasoning_effort is not None:
+                response = self._client.chat.completions.create(
+                    model=self.model,
+                    messages=list(messages),
+                    tools=effective_tools,
+                    tool_choice=effective_choice,
+                    temperature=effective_temp,
+                    max_tokens=effective_max_tokens,
+                    reasoning_effort=self.reasoning_effort,
+                )
+            else:
+                response = self._client.chat.completions.create(
+                    model=self.model,
+                    messages=list(messages),
+                    tools=effective_tools,
+                    tool_choice=effective_choice,
+                    temperature=effective_temp,
+                    max_tokens=effective_max_tokens,
+                )
         except OpenAIError as exc:
             redacted = self._redact_secret(str(exc))
             status_code = exc.status_code if isinstance(exc, APIStatusError) else None
@@ -214,46 +212,11 @@ class OpenAICompatibleClient:
         if not response.choices:
             raise LLMClientError("LLM provider returned empty choices.")
 
-        choice = response.choices[0]
-        message = choice.message
-        extracted_calls: list[NativeToolCall] = []
-        if message.tool_calls:
-            for tc in message.tool_calls:
-                if tc.type == "function":
-                    extracted_calls.append(
-                        NativeToolCall(
-                            name=tc.function.name or "",
-                            arguments_json=tc.function.arguments or "",
-                            call_id=tc.id,
-                        )
-                    )
-
-        raw_reasoning = getattr(message, "reasoning_content", None)
-        if not isinstance(raw_reasoning, str) and isinstance(message.model_extra, dict):
-            extra_reasoning = message.model_extra.get("reasoning_content")
-            raw_reasoning = extra_reasoning if isinstance(extra_reasoning, str) else None
-        reasoning_content = raw_reasoning if isinstance(raw_reasoning, str) else None
-
-        prompt_tokens = 0
-        completion_tokens = 0
-        if response.usage is not None:
-            raw_prompt = getattr(response.usage, "prompt_tokens", None)
-            raw_comp = getattr(response.usage, "completion_tokens", None)
-            if isinstance(raw_prompt, int) and not isinstance(raw_prompt, bool):
-                prompt_tokens = max(0, raw_prompt)
-            if isinstance(raw_comp, int) and not isinstance(raw_comp, bool):
-                completion_tokens = max(0, raw_comp)
-
-        return LLMResponse(
-            content=message.content or "",
-            tool_calls=tuple(extracted_calls),
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            latency_ms=latency_ms,
+        return extract_llm_response(
+            response,
             model=self.model,
             backend_tag=self.backend_tag,
-            finish_reason=choice.finish_reason,
-            reasoning_content=reasoning_content,
+            latency_ms=latency_ms,
         )
 
     def close(self) -> None:

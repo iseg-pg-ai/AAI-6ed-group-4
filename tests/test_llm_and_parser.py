@@ -29,6 +29,7 @@ from openai.types.chat.chat_completion import Choice
 from openai.types.chat.chat_completion_message_custom_tool_call import Custom
 from openai.types.chat.chat_completion_message_function_tool_call import Function
 from openai.types.completion_usage import CompletionUsage
+from openai.types.shared import ReasoningEffort as OpenAIReasoningEffort
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from src.core.settings import Settings
@@ -210,6 +211,7 @@ def test_openai_compatible_client_contracts_and_redaction(
             tool_choice: ChatCompletionToolChoiceOptionParam | Omit = omit,
             temperature: float | None | Omit = omit,
             max_tokens: int | None | Omit = omit,
+            reasoning_effort: OpenAIReasoningEffort | Omit = omit,
         ) -> ChatCompletion:
             captured_calls.append(
                 {
@@ -219,6 +221,7 @@ def test_openai_compatible_client_contracts_and_redaction(
                     "tool_choice": tool_choice,
                     "temperature": temperature,
                     "max_tokens": max_tokens,
+                    "reasoning_effort": reasoning_effort,
                 }
             )
             if next_result["exc"] is not None:

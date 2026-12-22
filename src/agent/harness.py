@@ -65,6 +65,7 @@ def _execute_turn(
             tool_name="invalid",
             feedback=fb,
             score=obs.score,
+            location=obs.location,
         )
         return trace, obs, think.budget_exceeded
 
@@ -81,6 +82,7 @@ def _execute_turn(
             tool_name=call.tool_name or "unknown",
             feedback=f"Blocked by tool_policy: {reason}",
             score=obs.score,
+            location=obs.location,
         )
         return trace, obs, None
 
@@ -96,6 +98,7 @@ def _execute_turn(
             tool_name=call.tool_name or "unknown",
             feedback=f"Blocked by approval_gate: {reason}",
             score=obs.score,
+            location=obs.location,
         )
         return trace, obs, None
 
@@ -109,6 +112,7 @@ def _execute_turn(
         env_feedback=result.feedback,
         score_after=next_obs.score,
         valid_env_action=result.valid_env_action,
+        location=obs.location,
     )
     term = (result.termination_reason or "step_budget") if result.should_terminate else None
     return trace, next_obs, term
@@ -134,6 +138,9 @@ def run_episode(
     """Execute one bounded playtest episode and return trace + memory/QA artifacts."""
     assert_policy_budget_parity(policy, budget)
     effective_memory = resolve_episode_memory(policy, memory)
+    effective_provenance = (
+        provenance if provenance.harness_kind == "python" else provenance.model_copy(update={"harness_kind": "python"})
+    )
 
     effective_hook = guardrail_hook if guardrail_hook is not None else NoOpGuardrailHook()
     effective_canary = (
@@ -146,7 +153,8 @@ def run_episode(
     deadline = started + budget.max_wall_seconds
     policy.reset()
     effective_memory.reset()
-    obs = env.reset()
+    initial_obs = env.reset()
+    obs = initial_obs
     executor = ToolExecutor(
         env, effective_memory, game_id=game_spec.game_id, qa_report_path=qa_report_path, sandbox_dir=sandbox_dir
     )
@@ -255,7 +263,7 @@ def run_episode(
             )
 
     trace = finalize_episode_trace(
-        provenance=provenance,
+        provenance=effective_provenance,
         game_spec=game_spec,
         condition=policy.condition,
         prompt_version=policy.prompt_version,
@@ -266,6 +274,7 @@ def run_episode(
         termination_reason=termination_reason,
         total_llm_calls=total_llm_calls,
         wall_seconds=clock() - started,
+        initial_obs=initial_obs,
     )
     if trace_path is not None:
         append_episode_trace(trace, trace_path)

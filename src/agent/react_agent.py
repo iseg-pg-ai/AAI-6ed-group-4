@@ -51,6 +51,7 @@ class ReActAgent:
         max_memory_chars: int = 1800,
         max_history_turns: int = 10,
         max_history_chars: int = 2400,
+        include_security_rule: bool = True,
     ) -> None:
         if condition not in _AGENT_CONDITIONS:
             raise ValueError(f"ReActAgent condition must be one of {sorted(_AGENT_CONDITIONS)}, got {condition!r}")
@@ -76,6 +77,7 @@ class ReActAgent:
         self._max_admissible_commands = max_admissible_commands
         self._max_memory_chars = max_memory_chars
         self._max_history_chars = max_history_chars
+        self._include_security_rule = include_security_rule
         self._tools = build_openai_tools(AGENT_TOOL_NAMES, backend_tag=resolved_tag)
 
         self._raw_history: deque[str] = deque(maxlen=max_history_turns)
@@ -196,12 +198,14 @@ class ReActAgent:
             self._condition,
             canary_token=canary_token,
             tool_names=AGENT_TOOL_NAMES,
+            include_security_rule=self._include_security_rule,
         )
+        mem_summary = self._build_memory_summary()
         user_prompt = format_observation_prompt(
             obs,
             wrapped_description=wrapped_description,
             wrapped_feedback=wrapped_feedback,
-            memory_summary=self._build_memory_summary(),
+            memory_summary=mem_summary,
             retry_feedback=retry_feedback,
             max_admissible_commands=self._max_admissible_commands,
             memory_before_admissible=(self._condition in {"agent_structured", "agent_guarded"}),
@@ -220,4 +224,5 @@ class ReActAgent:
             condition=self._condition,
             llm_response=llm_response,
             parsed_call=parsed_call,
+            memory_summary=mem_summary,
         )

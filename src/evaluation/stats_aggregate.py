@@ -133,6 +133,9 @@ def collect_comparability_warnings(traces: Sequence[EpisodeTrace]) -> list[str]:
             warnings.append(
                 f"[WARN] {condition} ({harness}): {llm_errors}/{len(group)} episodes ended in llm_error (retained in ITT denominators)."
             )
+    all_temps = {round(trace.temperature, 6) for trace in traces}
+    if len(all_temps) > 1:
+        warnings.append(f"[WARN] Cross-group temperature mismatch detected across pooled traces: {sorted(all_temps)}.")
     return warnings
 
 
@@ -223,6 +226,12 @@ def aggregate_condition_metrics(
                 "paired_normalized_score_delta": pair_stats[2] if pair_stats else None,
                 "paired_score_ci_low": pair_stats[4][0] if pair_stats else None,
                 "paired_score_ci_high": pair_stats[4][1] if pair_stats else None,
+                "n_won": sum(trace.termination_reason == "won" for trace in group_traces),
+                "n_lost": sum(trace.termination_reason == "lost" for trace in group_traces),
+                "n_quit_tool": sum(trace.termination_reason == "quit_tool" for trace in group_traces),
+                "n_step_budget": sum(trace.termination_reason == "step_budget" for trace in group_traces),
+                "n_token_budget": sum(trace.termination_reason == "token_budget" for trace in group_traces),
+                "n_time_budget": sum(trace.termination_reason == "time_budget" for trace in group_traces),
             }
         )
     return rows

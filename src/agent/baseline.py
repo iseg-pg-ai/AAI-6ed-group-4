@@ -39,6 +39,7 @@ class AgentTurnDecision(BaseModel):
     condition: ConditionName
     llm_response: LLMResponse
     parsed_call: ParsedToolCall
+    memory_summary: str | None = None
 
 
 @runtime_checkable

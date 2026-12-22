@@ -102,7 +102,7 @@ def _http_probe(url: str, *, api_key: str | None = None, timeout_s: float = 2.0)
         return None, False
 
 
-def probe_llm_endpoint(settings: Settings, *, timeout_s: float = 2.0) -> EndpointStatus:
+def probe_llm_endpoint(settings: Settings, *, timeout_s: float = 5.0) -> EndpointStatus:
     """Probe the configured COURSE_BASE_URL without logging secrets."""
     if settings.resolved_backend_tag == "llama.cpp":
         code, reachable = _http_probe(_llama_health_url(settings.course_base_url), timeout_s=timeout_s)

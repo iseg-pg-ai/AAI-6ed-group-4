@@ -123,7 +123,11 @@ def run_code_checks(settings: Settings) -> None:
 
 def discover_pipeline_shards(runs_dir: Path, *, pilot: bool = False, full: bool = False) -> list[Path]:
     """Discover JSONL shard files under runs_dir respecting --pilot / --full filters."""
-    all_jsonl = sorted(path for path in runs_dir.glob("*.jsonl") if not path.name.endswith("_qa.jsonl"))
+    all_jsonl = sorted(
+        path
+        for path in runs_dir.glob("*.jsonl")
+        if not path.name.endswith("_qa.jsonl") and not path.name.endswith("_llm_errors.jsonl")
+    )
     pilot_shards = [path for path in all_jsonl if path.name.endswith("_pilot.jsonl")]
     full_shards = [path for path in all_jsonl if not path.name.endswith("_pilot.jsonl")]
     if pilot:

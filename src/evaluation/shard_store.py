@@ -14,17 +14,48 @@ from typing import Any, Final, Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from src.agent.contracts import DEFAULT_EPISODE_BUDGET, DEFAULT_MAX_COMPLETION_TOKENS, EpisodeProvenance
+from src.agent.contracts import DEFAULT_EPISODE_BUDGET
 from src.core.io import check_unsandboxed_path, open_nofollow_rb, truncate_file_nofollow
-from src.core.types import ConditionName, EpisodeBudget, EpisodeTrace, GameSpec, HarnessKind, NonBlankStr
+from src.core.types import (
+    ConditionName,
+    EpisodeBudget,
+    EpisodeTrace,
+    GameSpec,
+    GuardrailProfile,
+    HarnessKind,
+    NonBlankStr,
+)
+from src.evaluation.provenance import (
+    BudgetProvenanceKey as BudgetProvenanceKey,
+)
+from src.evaluation.provenance import (
+    MixedBackendError as MixedBackendError,
+)
+from src.evaluation.provenance import (
+    ProvenanceKey as ProvenanceKey,
+)
+from src.evaluation.provenance import (
+    ServingProvenanceKey as ServingProvenanceKey,
+)
+from src.evaluation.provenance import (
+    ShardProvenanceKey as ShardProvenanceKey,
+)
+from src.evaluation.provenance import (
+    ensure_single_backend as ensure_single_backend,
+)
+from src.evaluation.provenance import (
+    make_expected_provenance_key as make_expected_provenance_key,
+)
+from src.evaluation.provenance import (
+    provenance_key as provenance_key,
+)
+from src.evaluation.provenance import (
+    serving_provenance_key as serving_provenance_key,
+)
 
 logger = logging.getLogger(__name__)
 
 _MODEL_TAG_RE = re.compile(r"[^A-Za-z0-9._-]+")
-BudgetProvenanceKey = tuple[int, int, float, int, int | None]
-ShardProvenanceKey = tuple[str, str, str | None, HarnessKind, ConditionName, float, str, BudgetProvenanceKey]
-ProvenanceKey = ShardProvenanceKey
-ServingProvenanceKey = tuple[str, str, str | None]
 
 PILOT_GAME_IDS: Final[tuple[str, ...]] = (
     "clean_easy_01",
@@ -50,6 +81,7 @@ class EvalSweepConfig(BaseModel):
     game_ids: tuple[NonBlankStr, ...] = ()
     budget: EpisodeBudget = DEFAULT_EPISODE_BUDGET
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    guardrail_profile: GuardrailProfile | None = None
     overwrite: bool = False
     max_consecutive_llm_errors: int = Field(default=3, ge=1)
 
@@ -59,6 +91,8 @@ class EvalSweepConfig(BaseModel):
             raise ValueError("Cannot combine pilot=True with explicit game_ids.")
         if len(set(self.game_ids)) != len(self.game_ids):
             raise ValueError("game_ids must not contain duplicates.")
+        if self.guardrail_profile is not None and self.condition != "agent_guarded":
+            raise ValueError("guardrail_profile is only valid when condition='agent_guarded'.")
         return self
 
 
@@ -102,10 +136,6 @@ def select_eval_specs(specs: Sequence[GameSpec], config: EvalSweepConfig) -> lis
     return selected
 
 
-class MixedBackendError(ValueError):
-    """Raised when traces from distinct model/backend/config provenances are mixed in one shard."""
-
-
 def sanitize_model_tag(model: str) -> str:
     """Convert a model name into a cross-OS-safe filename component."""
     return _MODEL_TAG_RE.sub("_", model.strip()).strip("._-") or "model"
@@ -127,66 +157,6 @@ def load_manifest_specs(manifest_path: Path) -> list[GameSpec]:
     if not isinstance(raw, list):
         raise ValueError(f"Expected JSON array in {manifest_path}")
     return [GameSpec.model_validate(item) for item in cast("list[Any]", raw)]
-
-
-def _budget_key(budget: EpisodeBudget) -> BudgetProvenanceKey:
-    return (
-        budget.max_steps,
-        budget.max_tokens,
-        round(budget.max_wall_seconds, 6),
-        budget.max_retries_per_turn,
-        budget.max_completion_tokens,
-    )
-
-
-def _build_provenance_key(
-    src: EpisodeTrace | EpisodeProvenance, cond: ConditionName, pv: str, budget: EpisodeBudget
-) -> ShardProvenanceKey:
-    return (
-        src.model,
-        src.backend_tag,
-        src.quantization,
-        src.harness_kind,
-        cond,
-        round(src.temperature, 6),
-        pv,
-        _budget_key(budget),
-    )
-
-
-def provenance_key(t: EpisodeTrace) -> ShardProvenanceKey:
-    """Return the 8-field single-shard provenance tuple preventing mixed runs on resume."""
-    return _build_provenance_key(t, t.condition, t.prompt_version, t.budget)
-
-
-def make_expected_provenance_key(
-    p: EpisodeProvenance,
-    *,
-    condition: ConditionName,
-    prompt_version: str,
-    budget: EpisodeBudget = DEFAULT_EPISODE_BUDGET,
-    max_completion_tokens: int | None = DEFAULT_MAX_COMPLETION_TOKENS,
-) -> ShardProvenanceKey:
-    """Build the expected 8-field provenance tuple for an evaluation sweep shard."""
-    effective_budget = (
-        budget
-        if budget.max_completion_tokens == max_completion_tokens
-        else budget.model_copy(update={"max_completion_tokens": max_completion_tokens})
-    )
-    return _build_provenance_key(p, condition, prompt_version, effective_budget)
-
-
-def serving_provenance_key(trace: EpisodeTrace) -> ServingProvenanceKey:
-    """Return the 3-field serving provenance tuple (model, backend_tag, quantization)."""
-    return (trace.model, trace.backend_tag, trace.quantization)
-
-
-def ensure_single_backend(traces: Sequence[EpisodeTrace]) -> ServingProvenanceKey | None:
-    """Raise MixedBackendError if traces pool distinct (model, backend_tag, quantization) tuples."""
-    keys = {serving_provenance_key(t) for t in traces}
-    if len(keys) > 1:
-        raise MixedBackendError(f"Mixed serving backends detected across traces: {sorted(keys, key=repr)}")
-    return next(iter(keys)) if keys else None
 
 
 def _read_non_blank_lines(shard_path: Path) -> list[tuple[int, bytes]]:

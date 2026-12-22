@@ -21,7 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 def _discover_run_shards(runs_dir: Path) -> list[Path]:
-    all_jsonl = sorted(path for path in runs_dir.glob("*.jsonl") if not path.name.endswith("_qa.jsonl"))
+    all_jsonl = sorted(
+        path
+        for path in runs_dir.glob("*.jsonl")
+        if not path.name.endswith("_qa.jsonl") and not path.name.endswith("_llm_errors.jsonl")
+    )
     full_shards = [path for path in all_jsonl if not path.name.endswith("_pilot.jsonl")]
     if full_shards:
         skipped = len(all_jsonl) - len(full_shards)

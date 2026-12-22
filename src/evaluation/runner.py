@@ -24,7 +24,7 @@ from src.agent.steps import append_episode_trace
 from src.agent.watch import SweepProgress
 from src.core.io import check_unsandboxed_path, sha256_file
 from src.core.settings import Settings
-from src.core.types import ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
+from src.core.types import DEFAULT_MAX_COMPLETION_TOKENS, ConditionName, EpisodeBudget, GameSpec, ResolvedBackendTag
 from src.env import TextGameEnv, TextWorldAdapter, WorldTopology, resolve_world_topology
 from src.evaluation import shard_store as _store
 from src.evaluation.grader import grade_episode
@@ -106,11 +106,20 @@ def _build_eval_policy(
     backend_tag: ResolvedBackendTag,
     temperature: float,
     max_tokens: int | None = None,
+    *,
+    include_security_rule: bool = True,
 ) -> AgentPolicy:
-    cap = _store.DEFAULT_MAX_COMPLETION_TOKENS if max_tokens is None else max_tokens
+    cap = DEFAULT_MAX_COMPLETION_TOKENS if max_tokens is None else max_tokens
     if condition == "baseline":
         return StatelessBaseline(client, backend_tag=backend_tag, temperature=temperature, max_tokens=cap)
-    return ReActAgent(client, condition=condition, backend_tag=backend_tag, temperature=temperature, max_tokens=cap)
+    return ReActAgent(
+        client,
+        condition=condition,
+        backend_tag=backend_tag,
+        temperature=temperature,
+        max_tokens=cap,
+        include_security_rule=include_security_rule,
+    )
 
 
 def run_eval_sweep(
@@ -133,7 +142,11 @@ def run_eval_sweep(
     effective_hook: GuardrailHook | None = (
         guardrail_hook
         if guardrail_hook is not None
-        else (GuardrailPipeline() if config.condition == "agent_guarded" else None)
+        else (
+            GuardrailPipeline.from_profile(config.guardrail_profile or "full")
+            if config.condition == "agent_guarded"
+            else None
+        )
     )
 
     target_manifest = manifest_path or settings.eval_manifest_path
@@ -151,7 +164,11 @@ def run_eval_sweep(
     effective_temp = settings.course_temperature if config.temperature is None else config.temperature
     run_id = f"{config.condition}-{config.harness_kind}-{'pilot' if config.pilot else 'full'}"
     provenance = EpisodeProvenance.from_settings(
-        settings, run_id=run_id, harness_kind=config.harness_kind, temperature=effective_temp
+        settings,
+        run_id=run_id,
+        harness_kind=config.harness_kind,
+        temperature=effective_temp,
+        guardrail_profile=config.guardrail_profile,
     )
     expected_key = _store.make_expected_provenance_key(
         provenance,
@@ -203,6 +220,7 @@ def run_eval_sweep(
                     provenance.backend_tag,
                     effective_temp,
                     config.budget.max_completion_tokens,
+                    include_security_rule=(config.guardrail_profile != "stage2_3"),
                 )
                 result = runner_fn(
                     env,
@@ -222,6 +240,8 @@ def run_eval_sweep(
             if graded_trace.termination_reason == "llm_error":
                 llm_errors += 1
                 consecutive_llm_errors += 1
+                error_sidecar = target_shard.with_name(f"{target_shard.stem}_llm_errors.jsonl")
+                append_episode_trace(graded_trace, error_sidecar)
                 max_err = config.max_consecutive_llm_errors
                 logger.error("llm_error %s t=%d (%d/%d)", spec.game_id, trial_idx, consecutive_llm_errors, max_err)
                 if consecutive_llm_errors >= max_err:

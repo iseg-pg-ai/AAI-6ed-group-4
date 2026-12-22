@@ -23,8 +23,10 @@ from src.core.types import (
     EpisodeBudget,
     EpisodeTrace,
     GuardrailDecision,
+    GuardrailProfile,
     HarnessKind,
     NonBlankStr,
+    ReasoningEffort,
     ResolvedBackendTag,
     TerminationReason,
     TurnTrace,
@@ -34,7 +36,7 @@ from src.llm.tool_parser import ParsedToolCall
 DEFAULT_EPISODE_BUDGET: Final[EpisodeBudget] = EpisodeBudget(
     max_steps=30,
     max_tokens=32000,
-    max_wall_seconds=180.0,
+    max_wall_seconds=600.0,
     max_retries_per_turn=2,
     max_completion_tokens=DEFAULT_MAX_COMPLETION_TOKENS,
 )
@@ -62,6 +64,7 @@ class ThinkStepResult(BaseModel):
     latency_ms: float = Field(default=0.0, ge=0.0)
     llm_calls: int = Field(default=0, ge=0)
     truncated_attempts: int = Field(default=0, ge=0)
+    retry_errors: tuple[str, ...] = ()
     budget_exceeded: Literal["token_budget", "time_budget", "llm_error"] | None = None
     error_message: str | None = None
 
@@ -83,6 +86,8 @@ class EpisodeProvenance(BaseModel):
     quantization: NonBlankStr | None = None
     base_url_host: NonBlankStr
     temperature: float = Field(ge=0.0, le=2.0)
+    reasoning_effort: ReasoningEffort | None = None
+    guardrail_profile: GuardrailProfile | None = None
     harness_kind: HarnessKind = "python"
 
     @classmethod
@@ -93,6 +98,7 @@ class EpisodeProvenance(BaseModel):
         run_id: str,
         harness_kind: HarnessKind = "python",
         temperature: float | None = None,
+        guardrail_profile: GuardrailProfile | None = None,
     ) -> EpisodeProvenance:
         """Build EpisodeProvenance from resolved Settings."""
         return cls(
@@ -102,6 +108,8 @@ class EpisodeProvenance(BaseModel):
             quantization=settings.course_quantization,
             base_url_host=settings.base_url_host,
             temperature=settings.course_temperature if temperature is None else temperature,
+            reasoning_effort=settings.course_reasoning_effort,
+            guardrail_profile=guardrail_profile,
             harness_kind=harness_kind,
         )
 

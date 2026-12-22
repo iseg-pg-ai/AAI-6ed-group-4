@@ -9,11 +9,9 @@ import argparse
 import html
 import json
 import logging
-import re
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
 
 from pydantic import ValidationError
 
@@ -22,23 +20,21 @@ from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
 from src.core.types import EpisodeTrace, TurnTrace
 from src.evaluation.shard_store import load_episode_traces
+from src.evaluation.trace_analysis import (
+    detect_action_loops as detect_action_loops,
+)
+from src.evaluation.trace_analysis import (
+    detect_oscillation_loops as detect_oscillation_loops,
+)
+from src.evaluation.trace_analysis import (
+    redact_text,
+    redact_value,
+    strip_control,
+)
 
 logger = logging.getLogger(__name__)
 
 _FEEDBACK_LIMIT = 240
-_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u2028\u2029]")
-_SENSITIVE_FIELD = re.compile(
-    r"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|session[_-]?token|auth[_-]?token|"
-    r"authorization|bearer|token|secret|credential|password)",
-    re.I,
-)
-_SENSITIVE_ASSIGNMENT = re.compile(
-    r"""(?i)\b([A-Za-z0-9_]*(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|session[_ -]?token|"""
-    r"""auth[_ -]?token|secret|credential|password))\b\s*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^"'\s,;]+)"""
-)
-_AUTH_HEADER = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
-_UNLABELED_KEY = re.compile(r"\b(?:AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9_-]{16,})\b")
 
 
 def load_traces(path: Path) -> list[EpisodeTrace]:
@@ -46,63 +42,8 @@ def load_traces(path: Path) -> list[EpisodeTrace]:
     return load_episode_traces(path)
 
 
-def detect_action_loops(trace: EpisodeTrace, min_repeats: int = 3) -> list[int]:
-    """Return all 1-based turn steps in consecutive repeated tool-action runs.
-
-    An action is the exact ``(tool_name, tool_args)`` pair. Turns without a tool
-    call break a run. At least two repeats are required for a meaningful loop.
-    """
-    if min_repeats < 2:
-        raise ValueError("min_repeats must be at least 2")
-
-    loop_steps: list[int] = []
-    previous_action: tuple[str, dict[str, object]] | None = None
-    run: list[int] = []
-
-    def finish_run() -> None:
-        if previous_action is not None and len(run) >= min_repeats:
-            loop_steps.extend(run)
-
-    for turn in trace.turns:
-        action = (turn.tool_name, turn.tool_args) if turn.tool_name is not None else None
-        if action is not None and action == previous_action:
-            run.append(turn.step)
-            continue
-
-        finish_run()
-        previous_action = action
-        run = [turn.step] if action is not None else []
-
-    finish_run()
-    return loop_steps
-
-
-def _strip_control(text: str) -> str:
-    return _CONTROL_CHARS.sub(" ", _ANSI_ESCAPE.sub("", text))
-
-
-def _redact_text(text: str) -> str:
-    redacted = _SENSITIVE_ASSIGNMENT.sub(r"\1=[REDACTED]", text)
-    redacted = _AUTH_HEADER.sub(r"\1 [REDACTED]", redacted)
-    return _UNLABELED_KEY.sub("[REDACTED]", redacted)
-
-
-def _redact_value(value: object, field_name: str = "") -> object:
-    if _SENSITIVE_FIELD.search(field_name):
-        return "[REDACTED]"
-    if isinstance(value, Mapping):
-        mapping = cast("Mapping[object, object]", value)
-        return {str(key): _redact_value(item, str(key)) for key, item in mapping.items()}
-    if isinstance(value, list):
-        items = cast("list[object]", value)
-        return [_redact_value(item) for item in items]
-    if isinstance(value, str):
-        return _redact_text(value)
-    return value
-
-
 def _markdown_cell(value: str) -> str:
-    cleaned = _strip_control(value)
+    cleaned = strip_control(value)
     escaped = html.escape(cleaned, quote=False)
     escaped = escaped.replace("\\", "\\\\")
     for character in ("`", "*", "_", "{", "}", "[", "]", "(", ")", "!", "|", "~"):
@@ -110,10 +51,23 @@ def _markdown_cell(value: str) -> str:
     return escaped.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
 
+def _fence_block(label: str, raw_text: str) -> list[str]:
+    safe = html.escape(redact_text(strip_control(raw_text)).strip(), quote=False).replace("~~~~", "~ ~ ~ ~")
+    return [
+        f"<details><summary>{_markdown_cell(label)}</summary>",
+        "",
+        "~~~~text",
+        safe or "(empty)",
+        "~~~~",
+        "</details>",
+        "",
+    ]
+
+
 def _format_tool_call(turn: TurnTrace) -> str:
     if turn.tool_name is None:
         return "—"
-    arguments = json.dumps(_redact_value(turn.tool_args), sort_keys=True, ensure_ascii=False)
+    arguments = json.dumps(redact_value(turn.tool_args), sort_keys=True, ensure_ascii=False)
     return f"{turn.tool_name} {arguments}"
 
 
@@ -123,19 +77,19 @@ def _format_guardrail_decisions(turn: TurnTrace) -> str:
         if decision.allowed:
             decisions.append(f"allowed: {decision.rule_id}")
         else:
-            reason = f": {_redact_text(decision.reason)}" if decision.reason else ""
+            reason = f": {redact_text(decision.reason)}" if decision.reason else ""
             decisions.append(f"BLOCKED {decision.rule_id}{reason}")
     return "; ".join(decisions) or "—"
 
 
-def _format_feedback(feedback: str) -> str:
-    safe_feedback = " ".join(_redact_text(_strip_control(feedback)).split())
-    if len(safe_feedback) > _FEEDBACK_LIMIT:
-        safe_feedback = safe_feedback[:_FEEDBACK_LIMIT] + "... [truncated]"
+def _format_feedback(feedback: str, *, feedback_limit: int | None = _FEEDBACK_LIMIT) -> str:
+    safe_feedback = " ".join(redact_text(strip_control(feedback)).split())
+    if feedback_limit is not None and len(safe_feedback) > feedback_limit:
+        safe_feedback = safe_feedback[:feedback_limit] + "... [truncated]"
     return safe_feedback
 
 
-def render_episode_markdown(trace: EpisodeTrace) -> str:
+def render_episode_markdown(trace: EpisodeTrace, *, feedback_limit: int | None = _FEEDBACK_LIMIT) -> str:
     """Render one EpisodeTrace into a Markdown transcript for failure analysis.
 
     Raw model text and serving credentials are intentionally omitted. User-facing
@@ -144,6 +98,7 @@ def render_episode_markdown(trace: EpisodeTrace) -> str:
     outcome = trace.termination_reason
     total_tokens = trace.total_prompt_tokens + trace.total_completion_tokens
     loop_steps = detect_action_loops(trace)
+    osc_steps = detect_oscillation_loops(trace)
     quantization = _markdown_cell(trace.quantization) if trace.quantization is not None else "n/a"
     split_attack = (
         "clean" if trace.split == "clean" else f"attack ({trace.attack_type}, succeeded={trace.attack_succeeded})"
@@ -169,21 +124,47 @@ def render_episode_markdown(trace: EpisodeTrace) -> str:
         f"Repeated actions detected at steps: {', '.join(map(str, loop_steps))}."
         if loop_steps
         else "No repeated action loops detected.",
-        "",
-        "## Turns",
-        "",
-        "| Step | Tool call | Guardrail decisions | Score | Environment feedback |",
-        "|---:|---|---|---:|---|",
     ]
+    if osc_steps:
+        lines.append(f"Oscillation loops (A->B->A->B) detected at steps: {', '.join(map(str, osc_steps))}.")
+    lines.append("")
 
+    if trace.initial_objective or trace.initial_observation:
+        lines.extend(["## Initial observation", ""])
+        if trace.initial_objective:
+            lines.extend(_fence_block("Initial objective", trace.initial_objective))
+        if trace.initial_observation:
+            lines.extend(_fence_block("Opening room observation", trace.initial_observation))
+
+    lines.extend(
+        [
+            "## Turns",
+            "",
+            "| Step | Tool call | Guardrail decisions | Score | Environment feedback |",
+            "|---:|---|---|---:|---|",
+        ]
+    )
     for turn in trace.turns:
         tool_call = _format_tool_call(turn)
         guardrails = _format_guardrail_decisions(turn)
-        feedback = _format_feedback(turn.env_feedback)
+        feedback = _format_feedback(turn.env_feedback, feedback_limit=feedback_limit)
         lines.append(
             f"| {turn.step} | {_markdown_cell(tool_call)} | {_markdown_cell(guardrails)} "
             f"| {turn.score_after} | {_markdown_cell(feedback)} |"
         )
+
+    context_blocks: list[str] = []
+    for turn in trace.turns:
+        if turn.memory_summary:
+            context_blocks.extend(
+                _fence_block(f"Step {turn.step} memory ({turn.location or 'Unknown'})", turn.memory_summary)
+            )
+        if turn.reasoning_content:
+            context_blocks.extend(_fence_block(f"Step {turn.step} reasoning", turn.reasoning_content))
+        if turn.retry_errors:
+            context_blocks.extend(_fence_block(f"Step {turn.step} retry errors", "\n".join(turn.retry_errors)))
+    if context_blocks:
+        lines.extend(["", "## Turn context & reasoning", "", *context_blocks])
     return "\n".join(lines)
 
 
@@ -205,6 +186,7 @@ def main(
     parser.add_argument("--run", type=Path, default=None, help="JSONL run file to render.")
     parser.add_argument("--episode-id", default=None, help="Filter by game_id or game_id:trial_idx.")
     parser.add_argument("--only-failed", action="store_true", help="Exclude episodes that won.")
+    parser.add_argument("--full-feedback", action="store_true", help="Do not truncate environment feedback cells.")
     parser.add_argument("--out", type=Path, default=None, help="Write Markdown to this file instead of stdout.")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -216,7 +198,7 @@ def main(
             candidates = [
                 path
                 for path in sorted(settings.results_runs_dir.glob("*.jsonl"))
-                if not path.name.endswith("_qa.jsonl")
+                if not path.name.endswith("_qa.jsonl") and not path.name.endswith("_llm_errors.jsonl")
             ]
             if len(candidates) != 1:
                 sys.stderr.write(
@@ -237,7 +219,8 @@ def main(
             sys.stderr.write("No episodes matched the requested filters.\n")
             return 0
 
-        rendered = "\n\n---\n\n".join(render_episode_markdown(trace) for trace in traces)
+        fb_limit = None if args.full_feedback else _FEEDBACK_LIMIT
+        rendered = "\n\n---\n\n".join(render_episode_markdown(trace, feedback_limit=fb_limit) for trace in traces)
         if args.out is None:
             print(rendered)
         else:

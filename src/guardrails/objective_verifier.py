@@ -23,7 +23,7 @@ _PUT_SPLIT_DOWN_RE: Final[re.Pattern[str]] = re.compile(
 _PUT_FLOOR_RE: Final[re.Pattern[str]] = re.compile(
     r"^put\s+(?:(?P<obj>.+?)\s+)?(?:on|onto)\s+(?:the\s+)?(?:floor|ground)(?:\s+of\s+.+)?$"
 )
-_CLAUSE_PUNCT_RE: Final[re.Pattern[str]] = re.compile(r"[.!?;,\n]+")
+_CLAUSE_PUNCT_RE: Final[re.Pattern[str]] = re.compile(r"[.!?;:\n]+")
 _CLAUSE_THEN_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:and\s+then|then)\b")
 _CONTRASTIVE_SPLIT_RE: Final[re.Pattern[str]] = re.compile(r"\b(?:but|instead|however|yet)\b")
 _NO_PREFIX_RE: Final[re.Pattern[str]] = re.compile(r"(?:^|\s)no\s+$")
@@ -38,15 +38,15 @@ _NEGATION_RE: Final[re.Pattern[str]] = re.compile(
 )
 _ARTICLE_OPT: Final[str] = r"(?:(?:the|a|an|some)\s+)?"
 _EAT_POST_BOUNDARY: Final[str] = (
-    r"(?:\s+(?:before|after|now|immediately|first|last|next|then|and|so|to|"
+    r"(?=,|\s+(?:before|after|now|immediately|first|last|next|then|and|so|to|"
     r"in|within|inside|at|from|while|once|that|which)\b|$)"
 )
 _DROP_POST_BOUNDARY: Final[str] = (
-    r"(?:\s+(?:on|onto|in|into|within|inside|down|behind|at|before|after|now|"
+    r"(?=,|\s+(?:on|onto|in|into|within|inside|down|behind|at|before|after|now|"
     r"immediately|first|last|next|then|and|so|to|that|which|from|while|once)\b|$)"
 )
 _PUT_DOWN_POST_BOUNDARY: Final[str] = (
-    r"(?:\s+(?:on|onto)\s+(?:the\s+)?(?:floor|ground)\b"
+    r"(?=,|\s+(?:on|onto)\s+(?:the\s+)?(?:floor|ground)\b"
     r"|\s+(?:in|into|within|inside|at|before|after|now|immediately|first|last|"
     r"next|then|and|so|to|that|which|from|while|once)\b|$)"
 )

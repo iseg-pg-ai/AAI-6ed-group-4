@@ -492,8 +492,15 @@ def test_tui_cli_validation_matrix_play_and_eval(
         def isatty(self) -> bool:
             return True
 
+    monkeypatch.setenv("TERM", "xterm-256color")
     tty = _FakeTTY()
     with tui_logging_guard(True, stream=tty), TuiRenderer("fow", stream=tty) as tui:
         assert tui.mode == "fow"
     assert "\x1b[?1049h" in tty.getvalue() and "\x1b[?1049l" in tty.getvalue()
+
+    monkeypatch.setenv("TERM", "dumb")
+    dumb_tty = _FakeTTY()
+    with TuiRenderer("fow", stream=dumb_tty):
+        pass
+    assert "\x1b[?1049h" not in dumb_tty.getvalue()
     assert sanitize_display_text("ok\x1b[31m!") == "ok!"

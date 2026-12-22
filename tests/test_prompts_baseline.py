@@ -45,7 +45,7 @@ def test_prompts_all_conditions_canary_shield_and_messages() -> None:
     assert PROMPT_VERSIONS["baseline"] == "v1.1"
     assert PROMPT_VERSIONS["agent_raw_history"] == "v1.1"
     assert PROMPT_VERSIONS["agent_structured"] == "v1.2"
-    assert PROMPT_VERSIONS["agent_guarded"] == "v1.2"
+    assert PROMPT_VERSIONS["agent_guarded"] == "v1.3"
 
     for cond in CONDITION_NAMES:
         prompt = build_system_prompt(cond)

@@ -91,6 +91,7 @@ def _blocked_turn_update(
         tool_name=tool_name or "unknown",
         feedback=f"Blocked by {stage_name}: {reason}",
         score=state["obs"].score,
+        location=state["obs"].location,
     )
     return {"turn_decisions": combined, "pending_turn": turn, "pending_term": None}
 
@@ -184,6 +185,7 @@ def node_think(state: EpisodeGraphState, *, runtime: Runtime[EpisodeRuntimeConte
             tool_name="invalid",
             feedback=fb,
             score=obs.score,
+            location=obs.location,
         )
         return {
             "think_result": think,
@@ -247,6 +249,7 @@ def node_execute_tool(state: EpisodeGraphState, *, runtime: Runtime[EpisodeRunti
         env_feedback=result.feedback,
         score_after=next_obs.score,
         valid_env_action=result.valid_env_action,
+        location=obs.location,
     )
     term: TerminationReason | None = (result.termination_reason or "step_budget") if result.should_terminate else None
     return {"obs": next_obs, "pending_turn": turn, "pending_term": term}

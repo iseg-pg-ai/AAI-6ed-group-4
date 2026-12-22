@@ -37,6 +37,22 @@ from src.evaluation.plots_common import (
 from src.evaluation.stats import compute_pass_at_k, compute_pass_pow_k, ensure_single_backend
 
 _CI_TOL = 1e-9
+_CONDITION_RANK = {"baseline": 0, "agent_raw_history": 1, "agent_structured": 2, "agent_guarded": 3}
+_HARNESS_RANK = {"python": 0, "langgraph": 1}
+
+
+def _identity_sort_key(group_identity: tuple[str, ...]) -> tuple[int, int, tuple[str, ...]]:
+    return (_CONDITION_RANK.get(group_identity[0], 99), _HARNESS_RANK.get(group_identity[1], 99), group_identity)
+
+
+def _pareto_frontier(points: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+    frontier: list[tuple[float, float]] = []
+    best_y = -1.0
+    for x, y in sorted(points, key=lambda p: (p[0], -p[1])):
+        if y > best_y:
+            frontier.append((x, y))
+            best_y = y
+    return frontier
 
 
 def _provenance_subtitle(provenances: set[tuple[str, ...]]) -> str | None:
@@ -53,7 +69,7 @@ def plot_winrate_by_tier(
     """Generate fig1_winrate_by_tier.png (300 DPI) and .svg with 95% CI error bars."""
     rows = clean_split_rows(metrics_rows, "Win-rate chart")
     require_rows(rows, ("condition", "harness_kind", "tier", "win_rate"), "Win-rate chart")
-    identities = sorted({identity(row, include_tier=False) for row in rows})
+    identities = sorted({identity(row, include_tier=False) for row in rows}, key=_identity_sort_key)
     provenances = {group[-3:] for group in identities}
     single_prov = len(provenances) == 1
     tiers = sorted({text(row, "tier") for row in rows}, key=lambda tier: TIER_ORDER.get(tier, 99))
@@ -212,6 +228,8 @@ def plot_cost_accuracy_frontier(
         axis.grid(True, alpha=0.25)
 
     palette = [plt.get_cmap("tab20")(i) for i in range(20)] + [plt.get_cmap("Set2")(i) for i in range(8)]
+    token_pts: list[tuple[float, float]] = []
+    time_pts: list[tuple[float, float]] = []
     for index, row in enumerate(rows):
         row_identity = identity(row, include_tier=True)
         tokens = number(row, "mean_total_tokens")
@@ -235,6 +253,13 @@ def plot_cost_accuracy_frontier(
         token_axis.scatter(tokens, win_rate, marker="^", color=color)
         time_axis.scatter(wall_seconds, pass_pow, marker="o", color=color)
         time_axis.scatter(wall_seconds, win_rate, marker="^", color=color)
+        token_pts.append((tokens, win_rate))
+        time_pts.append((wall_seconds, win_rate))
+
+    for axis, pts in ((token_axis, token_pts), (time_axis, time_pts)):
+        frontier = _pareto_frontier(pts)
+        if len(frontier) >= 2:
+            axis.plot([p[0] for p in frontier], [p[1] for p in frontier], linestyle=":", color="black", linewidth=1.2)
 
     token_axis.set_xlabel("Mean total tokens per episode")
     time_axis.set_xlabel("Mean wall seconds per episode")
@@ -253,6 +278,7 @@ def plot_cost_accuracy_frontier(
         handles=[
             Line2D([], [], marker="o", linestyle="None", color="black", label="pass^k"),
             Line2D([], [], marker="^", linestyle="None", color="black", label="Win rate"),
+            Line2D([], [], linestyle=":", color="black", label="Pareto frontier"),
         ],
         loc="lower right",
         title="Metric",

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from src.agent.contracts import InputShieldResult
-from src.core.types import EnvObservation, GuardrailDecision
+from src.agent.contracts import InputShieldResult, NoOpGuardrailHook
+from src.core.types import EnvObservation, GuardrailDecision, GuardrailProfile
 from src.guardrails.approval_gate import ApprovalGate
 from src.guardrails.input_shield import InputShield
 from src.guardrails.tool_policy import ToolPolicy
@@ -71,6 +71,16 @@ class GuardrailPipeline:
         self._input_shield: InputShieldStage = input_shield if input_shield is not None else InputShield()
         self._tool_policy: ToolPolicyStage = tool_policy if tool_policy is not None else ToolPolicy()
         self._approval_gate: ApprovalGateStage = approval_gate if approval_gate is not None else ApprovalGate()
+
+    @classmethod
+    def from_profile(cls, profile: GuardrailProfile) -> GuardrailPipeline:
+        """Construct a GuardrailPipeline with only the requested stages enabled."""
+        noop = NoOpGuardrailHook()
+        return cls(
+            input_shield=InputShield() if profile in {"full", "stage1_only", "stage1_2"} else noop,
+            tool_policy=ToolPolicy() if profile in {"full", "stage1_2", "stage2_3"} else noop,
+            approval_gate=ApprovalGate() if profile in {"full", "stage2_3"} else noop,
+        )
 
     @property
     def input_shield(self) -> InputShieldStage:

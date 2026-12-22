@@ -49,7 +49,8 @@ lint-fix = "ruff check --fix src tests"
 typecheck = "pyright src tests"
 check = ["format", "lint", "typecheck", "test"]
 check-cov = "pytest --cov=src --cov-fail-under=85 --cov-report=term-missing"
-audit = "pip-audit --progress-spinner off"
+# 2026-12-22: Temporary ignore for transitive pillow==13.0.0 (via matplotlib) CVE-2026-137940 (no upstream fix on PyPI; PIL.ImageMath unused).
+audit = "pip-audit --progress-spinner off --ignore-vuln CVE-2026-137940"
 hooks = "pre-commit run --all-files"
 # Project Commands
 #   Main Commands

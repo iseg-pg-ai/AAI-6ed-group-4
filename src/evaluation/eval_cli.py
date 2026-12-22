@@ -23,7 +23,7 @@ from src.agent.watch import (
 )
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
-from src.core.types import CONDITION_NAMES, HARNESS_KINDS, EpisodeBudget
+from src.core.types import CONDITION_NAMES, GUARDRAIL_PROFILES, HARNESS_KINDS, EpisodeBudget
 from src.evaluation.runner import EnvFactory, EpisodeRunnerFn, run_eval_sweep
 from src.evaluation.shard_store import EvalSweepConfig, MixedBackendError
 from src.llm.client import LLMClient
@@ -50,6 +50,12 @@ def build_eval_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
     parser.add_argument("--max-wall-seconds", type=float, default=DEFAULT_EPISODE_BUDGET.max_wall_seconds)
     parser.add_argument("--temperature", type=float, default=None)
+    parser.add_argument(
+        "--guardrail-profile",
+        choices=GUARDRAIL_PROFILES,
+        default=None,
+        help="Ablation profile for agent_guarded (requires --condition agent_guarded and --out).",
+    )
     parser.add_argument("--out", type=Path, default=None, help="Override JSONL shard output path.")
     parser.add_argument("--overwrite", action="store_true", help="Delete existing shard before running.")
     parser.add_argument("--dry-run", action="store_true", help="Validate manifest/shard and report plan only.")
@@ -76,6 +82,7 @@ def eval_config_from_args(args: argparse.Namespace) -> EvalSweepConfig:
         game_ids=tuple(args.game_ids),
         budget=budget,
         temperature=args.temperature,
+        guardrail_profile=getattr(args, "guardrail_profile", None),
         overwrite=bool(args.overwrite),
     )
 
@@ -99,6 +106,13 @@ def main(
     if (delay_err := validate_delay_arg(args.delay)) is not None:
         sys.stderr.write(delay_err + "\n")
         return 2
+    if args.guardrail_profile is not None:
+        if args.condition != "agent_guarded":
+            sys.stderr.write("Invalid --guardrail-profile usage: requires --condition agent_guarded.\n")
+            return 2
+        if args.out is None:
+            sys.stderr.write("Invalid --guardrail-profile usage: requires explicit --out shard path.\n")
+            return 2
 
     try:
         settings = settings_override or get_settings()

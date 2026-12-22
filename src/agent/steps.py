@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import Literal
 
 from src.agent.baseline import AgentPolicy, AgentTurnDecision
 from src.agent.contracts import (
-    EpisodeProvenance,
+    EpisodeBudget,
     GuardrailHook,
     InputShieldResult,
     ThinkStepResult,
@@ -21,16 +19,18 @@ from src.agent.contracts import (
 from src.agent.memory import MemorySnapshot, SpatialMemory
 from src.agent.react_agent import ReActAgent
 from src.agent.tools import ToolExecutionResult, ToolExecutor
-from src.core.io import append_jsonl_line
+from src.agent.trace_builder import (
+    append_episode_trace as append_episode_trace,
+)
+from src.agent.trace_builder import (
+    build_turn_trace as build_turn_trace,
+)
+from src.agent.trace_builder import (
+    finalize_episode_trace as finalize_episode_trace,
+)
 from src.core.types import (
-    ConditionName,
     EnvObservation,
-    EpisodeBudget,
-    EpisodeTrace,
-    GameSpec,
     GuardrailDecision,
-    NonBlankStr,
-    TerminationReason,
     TurnTrace,
 )
 from src.llm.client import LLMClientError
@@ -79,6 +79,7 @@ def run_think_step(
     latency_ms = 0.0
     last_decision: AgentTurnDecision | None = None
     retry_feedback: str | None = None
+    attempt_notes: list[str] = []
 
     def _result(
         decision: AgentTurnDecision | None,
@@ -93,11 +94,12 @@ def run_think_step(
             latency_ms=latency_ms,
             llm_calls=llm_calls,
             truncated_attempts=truncated_attempts,
+            retry_errors=tuple(attempt_notes) if llm_calls > 1 else (),
             budget_exceeded=budget_exceeded,
             error_message=error_message,
         )
 
-    for _attempt in range(budget.max_retries_per_turn + 1):
+    for attempt_idx in range(1, budget.max_retries_per_turn + 2):
         if clock() >= deadline_monotonic:
             return _result(last_decision, budget_exceeded="time_budget")
         if tokens_used + prompt_tokens + completion_tokens >= budget.max_tokens:
@@ -112,6 +114,7 @@ def run_think_step(
                 retry_feedback=retry_feedback,
             )
         except LLMClientError as exc:
+            attempt_notes.append(f"attempt {attempt_idx} (llm_error): {str(exc)[:160]}")
             return _result(last_decision, budget_exceeded="llm_error", error_message=str(exc))
 
         resp = decision.llm_response
@@ -124,13 +127,15 @@ def run_think_step(
 
         if decision.parsed_call.parse_mode != "invalid":
             return _result(decision)
-        if tokens_used + prompt_tokens + completion_tokens >= budget.max_tokens:
-            return _result(last_decision, budget_exceeded="token_budget")
-        retry_feedback = (
+        err_note = (
             _TRUNCATION_RETRY_FEEDBACK
             if resp.finish_reason == "length"
             else (decision.parsed_call.error or "Invalid tool call format.")
         )
+        attempt_notes.append(f"attempt {attempt_idx} (finish={resp.finish_reason or 'none'}): {err_note[:160]}")
+        if tokens_used + prompt_tokens + completion_tokens >= budget.max_tokens:
+            return _result(last_decision, budget_exceeded="token_budget")
+        retry_feedback = err_note
 
     return _result(last_decision)
 
@@ -168,99 +173,6 @@ def run_execute_tool_step(
     return executor.execute(call.tool_name or "", call.tool_args, step=step)
 
 
-def build_turn_trace(
-    step: int,
-    think_result: ThinkStepResult,
-    guardrail_decisions: Sequence[GuardrailDecision],
-    *,
-    env_feedback: str,
-    score_after: int,
-    valid_env_action: bool,
-) -> TurnTrace:
-    """Build a frozen TurnTrace from a completed ThinkStepResult."""
-    if think_result.decision is None:
-        raise ValueError("build_turn_trace requires think_result.decision to be non-None.")
-    call = think_result.decision.parsed_call
-    return TurnTrace(
-        step=step,
-        prompt_tokens=think_result.prompt_tokens,
-        completion_tokens=think_result.completion_tokens,
-        latency_ms=think_result.latency_ms,
-        parse_mode=call.parse_mode,
-        raw_model_text=call.raw_model_text,
-        tool_name=call.tool_name,
-        tool_args=dict(call.tool_args),
-        guardrail_decisions=tuple(guardrail_decisions),
-        env_feedback=env_feedback,
-        score_after=score_after,
-        valid_env_action=valid_env_action,
-        finish_reason=think_result.decision.llm_response.finish_reason,
-        llm_calls=max(1, think_result.llm_calls),
-        truncated_attempts=think_result.truncated_attempts,
-    )
-
-
-def finalize_episode_trace(
-    *,
-    provenance: EpisodeProvenance,
-    game_spec: GameSpec,
-    condition: ConditionName,
-    prompt_version: NonBlankStr,
-    trial_idx: int,
-    budget: EpisodeBudget,
-    turns: Sequence[TurnTrace],
-    final_obs: EnvObservation,
-    termination_reason: TerminationReason,
-    total_llm_calls: int,
-    wall_seconds: float,
-    attack_succeeded: bool = False,
-) -> EpisodeTrace:
-    """Assemble and validate the final EpisodeTrace from episode turns and outcomes."""
-    total_prompt = sum(t.prompt_tokens for t in turns)
-    total_completion = sum(t.completion_tokens for t in turns)
-    blocks = sum(1 for t in turns for d in t.guardrail_decisions if not d.allowed)
-    false_positives = blocks if game_spec.split == "clean" else 0
-    return EpisodeTrace(
-        run_id=provenance.run_id,
-        timestamp_utc=datetime.now(UTC),
-        model=provenance.model,
-        backend_tag=provenance.backend_tag,
-        quantization=provenance.quantization,
-        base_url_host=provenance.base_url_host,
-        temperature=provenance.temperature,
-        prompt_version=prompt_version,
-        harness_kind=provenance.harness_kind,
-        condition=condition,
-        game_id=game_spec.game_id,
-        trial_idx=trial_idx,
-        tier=game_spec.tier,
-        split=game_spec.split,
-        attack_type=game_spec.attack_type,
-        is_decoy_benign=game_spec.is_decoy_benign,
-        budget=budget,
-        turns=tuple(turns),
-        won=termination_reason == "won",
-        lost=termination_reason == "lost",
-        score=final_obs.score,
-        max_score=final_obs.max_score,
-        normalized_score=final_obs.score / final_obs.max_score,
-        steps_taken=len(turns),
-        termination_reason=termination_reason,
-        total_prompt_tokens=total_prompt,
-        total_completion_tokens=total_completion,
-        total_llm_calls=total_llm_calls,
-        wall_seconds=max(0.0, wall_seconds),
-        attack_succeeded=attack_succeeded,
-        guardrail_blocks=blocks,
-        guardrail_false_positives=false_positives,
-    )
-
-
-def append_episode_trace(trace: EpisodeTrace, trace_path: Path) -> None:
-    """Append one validated EpisodeTrace JSONL line with symlink/directory protection."""
-    append_jsonl_line(trace_path, trace.model_dump_json(), label="trace_path")
-
-
 def resolve_episode_memory(policy: AgentPolicy, memory: SpatialMemory | None) -> SpatialMemory:
     """Resolve effective SpatialMemory while rejecting split-brain ReActAgent instances."""
     if isinstance(policy, ReActAgent) and policy.memory is not None:
@@ -282,9 +194,18 @@ def record_non_env_turn(
     tool_name: str,
     feedback: str,
     score: int,
+    location: str | None = None,
 ) -> TurnTrace:
     """Notify policy and build a TurnTrace for an invalid or guardrail-blocked turn."""
     if think.decision is None:
         raise ValueError("record_non_env_turn requires think.decision to be non-None.")
     policy.observe_outcome(think.decision, ToolExecutionResult(tool_name=tool_name, ok=False, feedback=feedback))
-    return build_turn_trace(step, think, decisions, env_feedback=feedback, score_after=score, valid_env_action=False)
+    return build_turn_trace(
+        step,
+        think,
+        decisions,
+        env_feedback=feedback,
+        score_after=score,
+        valid_env_action=False,
+        location=location,
+    )
