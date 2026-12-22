@@ -25,8 +25,8 @@ flowchart TD
     end
 
     subgraph SEC_EVAL["Guardrails & Evaluation Layer"]
-        GR_DONE["src/guardrails/ (WP-J1)<br>patterns.py, __init__.py"]:::eval
-        GR_PLAN["[planned] WP-10 / WP-11<br>pipeline, input_shield,<br>tool_policy, approval_gate"]:::planned
+        GR_DONE["src/guardrails/ (WP-J1 / WP-10)<br>patterns, input_shield, map_integrity,<br>tool_policy, pipeline, __init__"]:::eval
+        GR_PLAN["[planned] WP-11<br>approval_gate.py<br>(+ default CLI wiring)"]:::planned
         EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli,<br>pipeline, pipeline_cli"]:::eval
         EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_security,<br>stats_cli, stats_report"]:::eval
         EVAL_PLOTS["WP-J5<br>plots.py, plots_common.py,<br>plots_metrics.py, plots_security.py"]:::eval
