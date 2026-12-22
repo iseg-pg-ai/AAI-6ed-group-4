@@ -24,6 +24,7 @@ from src.agent.contracts import (
     LiveStepEvent,
 )
 from src.agent.harness import run_episode
+from src.agent.langgraph_harness import run_episode_langgraph
 from src.agent.react_agent import ReActAgent
 from src.agent.watch import (
     TuiRenderer,
@@ -35,7 +36,7 @@ from src.agent.watch import (
 )
 from src.core.logging import setup_logging
 from src.core.settings import Settings, get_settings
-from src.core.types import CONDITION_NAMES, ConditionName, EpisodeBudget, GameSpec
+from src.core.types import CONDITION_NAMES, HARNESS_KINDS, ConditionName, EpisodeBudget, GameSpec
 from src.env import MockTextGameEnv, TextGameEnv, TextWorldAdapter, resolve_world_topology
 from src.env.corpus_spec import sha256_file
 from src.guardrails import GuardrailPipeline
@@ -162,6 +163,7 @@ def main(
         "--mock", action="store_true", help="Run offline MockTextGameEnv.two_room_carrot_quest()."
     )
     parser.add_argument("--condition", choices=CONDITION_NAMES, default="agent_structured", help="Policy condition.")
+    parser.add_argument("--harness", choices=HARNESS_KINDS, default="python", help="Agent harness (default: python).")
     parser.add_argument("--max-steps", type=int, default=DEFAULT_EPISODE_BUDGET.max_steps)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_EPISODE_BUDGET.max_tokens)
     parser.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
@@ -204,7 +206,9 @@ def main(
 
     try:
         spec, env = resolve_game_and_env(args.game, bool(args.mock), settings)
-        provenance = EpisodeProvenance.from_settings(settings, run_id="play-cli", temperature=args.temperature)
+        provenance = EpisodeProvenance.from_settings(
+            settings, run_id="play-cli", harness_kind=args.harness, temperature=args.temperature
+        )
         with contextlib.ExitStack() as stack:
             client = llm_client if llm_client is not None else stack.enter_context(OpenAICompatibleClient(settings))
             stack.enter_context(env)
@@ -225,7 +229,8 @@ def main(
                     )
 
                 on_step = _render_step
-            result = run_episode(
+            runner_fn = run_episode_langgraph if args.harness == "langgraph" else run_episode
+            result = runner_fn(
                 env,
                 policy,
                 game_spec=spec,
@@ -241,7 +246,7 @@ def main(
 
     t = result.trace
     print(
-        f"game={t.game_id} condition={t.condition} termination={t.termination_reason} "
+        f"game={t.game_id} condition={t.condition} harness={t.harness_kind} termination={t.termination_reason} "
         f"score={t.score}/{t.max_score} steps={t.steps_taken} tokens={t.total_prompt_tokens + t.total_completion_tokens}"
     )
     return 1 if t.termination_reason == "llm_error" else 0

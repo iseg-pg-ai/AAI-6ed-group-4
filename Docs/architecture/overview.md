@@ -1,6 +1,6 @@
 # Architecture Overview (`AAI-6ed-group-4`)
 
-As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-11`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-11b`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
+As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-11b`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-14`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
 
 ---
 
@@ -21,7 +21,7 @@ flowchart TD
 
     subgraph AGENT_LAYER["Agent & Harness Layer"]
         AGENT["src/agent/<br>prompts, memory, memory_render,<br>tools, baseline, react_agent,<br>contracts, steps, harness,<br>ascii_map, watch, play_cli"]:::runtime
-        LG["[planned] WP-11b<br>langgraph_harness.py<br>StateGraph over steps.py"]:::planned
+        LG["WP-11b<br>langgraph_nodes, langgraph_harness<br>StateGraph over steps.py"]:::runtime
     end
 
     subgraph SEC_EVAL["Guardrails & Evaluation Layer"]
@@ -52,9 +52,27 @@ flowchart TD
 
 ---
 
-## 2. Turn-by-Turn Agent & Harness Loop (`src/agent/harness.py`)
+## 2. Turn-by-Turn Agent & Harness Loop (`src/agent/harness.py` & `src/agent/langgraph_harness.py`)
 
-`run_episode()` (`src/agent/harness.py`) orchestrates both `StatelessBaseline` (`src/agent/baseline.py`) and `ReActAgent` (`src/agent/react_agent.py`) over pure step functions in `src/agent/steps.py`. In `WP-11b`, `langgraph_harness.py` will wrap the exact same step functions.
+`run_episode()` (`src/agent/harness.py`) and `run_episode_langgraph()` (`src/agent/langgraph_harness.py`) orchestrate both `StatelessBaseline` (`src/agent/baseline.py`) and `ReActAgent` (`src/agent/react_agent.py`) over identical pure step functions in `src/agent/steps.py`. `export_langgraph_mermaid()` exports the compiled 7-node `StateGraph` topology offline:
+
+```mermaid
+graph TD
+    __start__ --> observe
+    approval_gate -. blocked .-> check_budget
+    approval_gate -.-> execute_tool
+    check_budget -. end .-> __end__
+    check_budget -. continue .-> observe
+    execute_tool --> check_budget
+    input_shield --> think
+    observe -. end .-> __end__
+    observe -.-> input_shield
+    think -. end .-> __end__
+    think -. invalid .-> check_budget
+    think -.-> tool_policy
+    tool_policy -.-> approval_gate
+    tool_policy -. blocked .-> check_budget
+```
 
 ```mermaid
 flowchart TD

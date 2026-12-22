@@ -9,6 +9,7 @@ Ref: Docs/implementation_plan.md, section 5, WP-00.
 from __future__ import annotations
 
 import importlib.metadata
+import importlib.util
 import io
 import logging
 import sys
@@ -98,9 +99,14 @@ def test_setup_logging_routes_formatted_output_to_stream(monkeypatch: pytest.Mon
 
 def test_core_offline_dependencies_are_importable() -> None:
     """Core typed runtime and test dependencies resolve cleanly in the locked environment."""
+    from langgraph.graph import StateGraph  # pyright: ignore[reportMissingTypeStubs]
+
     assert pydantic.__version__
     assert pydantic_settings.__version__
     assert openai.__version__
+    assert importlib.metadata.version("langgraph")
+    assert StateGraph is not None
+    assert importlib.util.find_spec("langchain_openai") is None
     assert importlib.metadata.version("hypothesis")
     assert st.integers(min_value=0, max_value=10) is not None
     assert np.zeros((2, 2), dtype=np.float64).shape == (2, 2)

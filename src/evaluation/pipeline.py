@@ -123,9 +123,6 @@ def run_pipeline(
     resolve_topology: bool = False,
 ) -> PipelineResult:
     """Execute corpus validation, optional code checks, auto-served eval sweeps, and all report artifacts."""
-    if not config.skip_eval and config.harness_kind == "langgraph" and episode_runner is None:
-        raise ValueError("LangGraph harness requires WP-11b episode_runner.")
-
     if config.with_checks and not config.dry_run:
         code_check_fn(settings)
 
