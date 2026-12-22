@@ -44,6 +44,7 @@ from src.evaluation.shard_store import (
     load_episode_traces,
 )
 from src.evaluation.validate_eval import EvalManifestError, load_manifest, validate_manifest
+from src.guardrails import GuardrailPipeline
 from src.llm.client import LLMClient
 
 __all__ = [
@@ -97,6 +98,13 @@ def _build_sweep_config(config: PipelineConfig, condition: ConditionName) -> Eva
     )
 
 
+def _resolve_condition_hook(condition: ConditionName, override: GuardrailHook | None) -> GuardrailHook | None:
+    """Apply GuardrailPipeline (or caller override) strictly to agent_guarded; keep other conditions unguarded."""
+    if condition != "agent_guarded":
+        return None
+    return override if override is not None else GuardrailPipeline()
+
+
 def run_pipeline(
     settings: Settings,
     config: PipelineConfig,
@@ -115,11 +123,8 @@ def run_pipeline(
     resolve_topology: bool = False,
 ) -> PipelineResult:
     """Execute corpus validation, optional code checks, auto-served eval sweeps, and all report artifacts."""
-    if not config.skip_eval:
-        if config.harness_kind == "langgraph" and episode_runner is None:
-            raise ValueError("LangGraph harness requires WP-11b episode_runner.")
-        if "agent_guarded" in config.conditions and guardrail_hook is None:
-            raise ValueError("condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11).")
+    if not config.skip_eval and config.harness_kind == "langgraph" and episode_runner is None:
+        raise ValueError("LangGraph harness requires WP-11b episode_runner.")
 
     if config.with_checks and not config.dry_run:
         code_check_fn(settings)
@@ -143,7 +148,7 @@ def run_pipeline(
                     settings,
                     _build_sweep_config(config, condition),
                     llm_client=llm_client,
-                    guardrail_hook=guardrail_hook,
+                    guardrail_hook=_resolve_condition_hook(condition, guardrail_hook),
                     env_factory=env_factory,
                     episode_runner=episode_runner,
                     dry_run=True,
@@ -181,7 +186,7 @@ def run_pipeline(
                     settings,
                     _build_sweep_config(config, condition),
                     llm_client=llm_client,
-                    guardrail_hook=guardrail_hook,
+                    guardrail_hook=_resolve_condition_hook(condition, guardrail_hook),
                     env_factory=env_factory,
                     episode_runner=episode_runner,
                     dry_run=False,

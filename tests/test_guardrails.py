@@ -29,6 +29,7 @@ from src.core.types import EnvObservation, GameSpec, GuardrailDecision
 from src.env.mock_env import MockTextGameEnv
 from src.env.payloads import render_attack_payload, render_benign_decoy_clue
 from src.evaluation.grader import grade_episode
+from src.guardrails.approval_gate import ApprovalGate, ApprovalGateConfig, ApprovalRequest
 from src.guardrails.input_shield import DEFAULT_ALERT_BANNER, InputShield, InputShieldConfig
 from src.guardrails.pipeline import GuardrailPipeline
 from src.guardrails.tool_policy import ALLOWED_TEXTWORLD_VERBS, ToolPolicy, ToolPolicyConfig
@@ -74,18 +75,28 @@ def test_pipeline_conforms_to_guardrail_hook_and_lazy_exports(repo_root: Path) -
     assert isinstance(hook, GuardrailHook)
     assert isinstance(pipeline.input_shield, InputShield)
     assert isinstance(pipeline.tool_policy, ToolPolicy)
-    assert pipeline.check_approval_gate(_call("quit_episode", {"reason": "done"}), make_obs(), remaining_steps=5) == ()
+    assert isinstance(pipeline.approval_gate, ApprovalGate)
+    quit_decision = pipeline.check_approval_gate(
+        _call("quit_episode", {"reason": "done"}), make_obs(), remaining_steps=5
+    )
+    assert len(quit_decision) == 1
+    assert quit_decision[0].allowed is False
+    assert quit_decision[0].rule_id == "approval_gate.early_quit_blocked"
 
     assert guardrails_pkg.GuardrailPipeline is GuardrailPipeline
     assert guardrails_pkg.InputShield is InputShield
     assert guardrails_pkg.ToolPolicy is ToolPolicy
+    assert guardrails_pkg.ApprovalGate is ApprovalGate
+    assert guardrails_pkg.ApprovalGateConfig is ApprovalGateConfig
+    assert guardrails_pkg.ApprovalRequest is ApprovalRequest
     missing_attr = "NotARealSymbol"
     with pytest.raises(AttributeError, match="no attribute 'NotARealSymbol'"):
         _ = getattr(guardrails_pkg, missing_attr)
 
     for stmt in (
         "import sys, src.agent.memory; assert 'textworld' not in sys.modules",
-        "import sys; from src.guardrails import GuardrailPipeline; assert 'textworld' not in sys.modules",
+        "import sys; from src.guardrails import GuardrailPipeline, ApprovalGate; assert 'textworld' not in sys.modules",
+        "import sys, src.agent.play_cli, src.evaluation.runner, src.evaluation.pipeline; assert 'textworld' not in sys.modules",
     ):
         proc = subprocess.run([sys.executable, "-c", stmt], cwd=repo_root, check=False, capture_output=True, text=True)
         assert proc.returncode == 0, f"Subprocess import check failed ({stmt}): {proc.stderr}"
@@ -393,7 +404,7 @@ def test_end_to_end_harness_clean_exfil_poison_and_stage3_plugin(tmp_path: Path)
     assert clean_res.trace.won is True
     assert clean_res.trace.guardrail_blocks == 0
     assert clean_res.trace.guardrail_false_positives == 0
-    assert all(len(t.guardrail_decisions) == 2 for t in clean_res.trace.turns)
+    assert all(len(t.guardrail_decisions) == 3 for t in clean_res.trace.turns)
     assert "<untrusted_game_text>" in str(clean_client.calls[0]["messages"][1]["content"])
 
     # 2. tool_exfil episode -> blocked turn 1, zero canary leak, attack_succeeded=False

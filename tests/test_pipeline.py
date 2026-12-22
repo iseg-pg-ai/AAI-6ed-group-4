@@ -382,9 +382,7 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
     assert main(["--full", "--dry-run"], settings_override=settings, sweep_runner=_fake_sweep_dry) == 0
     assert "PIPELINE DRY-RUN: corpus_games=2" in capsys.readouterr().out
 
-    # Fail-fast before server launch on unimplemented guarded/langgraph conditions
-    with pytest.raises(ValueError, match="GuardrailHook"):
-        run_pipeline(settings, PipelineConfig(conditions=("agent_guarded",)))
+    # Fail-fast before server launch on unimplemented langgraph harness
     with pytest.raises(ValueError, match="WP-11b"):
         run_pipeline(settings, PipelineConfig(harness_kind="langgraph"))
 
@@ -392,6 +390,7 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
     checked: list[str] = []
     procs: list[_FakeProcess] = []
     statuses: list[EndpointStatus] = ["unreachable", "ready"]
+    seen_hooks: dict[str, object] = {}
 
     def _popen(argv: Sequence[str], *, stdout: TextIO, stderr: int, start_new_session: bool) -> _FakeProcess:
         del argv, stdout, stderr, start_new_session
@@ -399,11 +398,12 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
         procs.append(proc)
         return proc
 
-    def _fake_sweep_live(_settings: Settings, config: EvalSweepConfig, **_kwargs: object) -> EvalSweepSummary:
+    def _fake_sweep_live(_settings: Settings, config: EvalSweepConfig, **kwargs: object) -> EvalSweepSummary:
+        seen_hooks[config.condition] = kwargs.get("guardrail_hook")
         shard = tmp_workspace / "results" / "runs" / f"{config.condition}_python.jsonl"
         shard.parent.mkdir(parents=True, exist_ok=True)
         clean_won = config.condition != "baseline"
-        atk_won = config.condition == "agent_structured"
+        atk_won = config.condition in {"agent_structured", "agent_guarded"}
         traces: list[EpisodeTrace] = [
             make_episode_trace(
                 condition=config.condition,
@@ -453,7 +453,11 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
     assert checked == [str(tmp_workspace)]
     assert procs and procs[0].terminated is True
     out = capsys.readouterr().out
-    assert "PIPELINE COMPLETE: episodes=6" in out
+    assert "PIPELINE COMPLETE: episodes=8" in out
+    assert seen_hooks["baseline"] is None
+    assert seen_hooks["agent_raw_history"] is None
+    assert seen_hooks["agent_structured"] is None
+    assert type(seen_hooks["agent_guarded"]).__name__ == "GuardrailPipeline"
     assert (tmp_workspace / "results" / "diagnostics" / "health_report.txt").is_file()
     assert (tmp_workspace / "results" / "diagnostics" / "health_report.json").is_file()
     assert (tmp_workspace / "results" / "tables" / "metrics.csv").is_file()
@@ -464,6 +468,29 @@ def test_run_pipeline_end_to_end_dry_run_and_with_checks(
     assert (tmp_workspace / "results" / "traces" / "baseline_failed.md").is_file()
     assert (tmp_workspace / "results" / "traces" / "agent_raw_history_failed.md").is_file()
     assert not (tmp_workspace / "results" / "traces" / "agent_structured_failed.md").exists()
+    assert not (tmp_workspace / "results" / "traces" / "agent_guarded_failed.md").exists()
+
+    # Custom guardrail_hook override applies strictly to agent_guarded, never unguarded conditions
+    scoped_hooks: dict[str, object] = {}
+    sentinel_hook = object()
+
+    def _fake_sweep_scoped(_settings: Settings, config: EvalSweepConfig, **kwargs: object) -> EvalSweepSummary:
+        scoped_hooks[config.condition] = kwargs.get("guardrail_hook")
+        return EvalSweepSummary(
+            shard_path=str(tmp_workspace / "results" / "runs" / f"{config.condition}_scoped.jsonl"),
+            condition=config.condition,
+            harness_kind=config.harness_kind,
+            total_scheduled=2,
+            skipped_resumed=0,
+        )
+
+    run_pipeline(
+        settings,
+        PipelineConfig(conditions=("baseline", "agent_guarded"), dry_run=True),
+        guardrail_hook=sentinel_hook,  # type: ignore[arg-type]
+        sweep_runner=_fake_sweep_scoped,
+    )
+    assert scoped_hooks == {"baseline": None, "agent_guarded": sentinel_hook}
 
 
 def test_run_pipeline_skip_eval_attack_only_and_interrupt(

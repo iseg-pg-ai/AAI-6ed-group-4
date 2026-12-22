@@ -38,6 +38,7 @@ from src.core.settings import Settings, get_settings
 from src.core.types import CONDITION_NAMES, ConditionName, EpisodeBudget, GameSpec
 from src.env import MockTextGameEnv, TextGameEnv, TextWorldAdapter, resolve_world_topology
 from src.env.corpus_spec import sha256_file
+from src.guardrails import GuardrailPipeline
 from src.llm.client import LLMClient, OpenAICompatibleClient
 
 logger = logging.getLogger(__name__)
@@ -195,12 +196,11 @@ def main(
             logger.error("Failed to list available games: %s", exc)
             return 1
 
-    if args.condition == "agent_guarded" and guardrail_hook is None:
-        logger.error(
-            "condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11); "
-            "choose baseline, agent_raw_history, or agent_structured."
-        )
-        return 1
+    effective_hook: GuardrailHook | None = (
+        guardrail_hook
+        if guardrail_hook is not None
+        else (GuardrailPipeline() if args.condition == "agent_guarded" else None)
+    )
 
     try:
         spec, env = resolve_game_and_env(args.game, bool(args.mock), settings)
@@ -230,7 +230,7 @@ def main(
                 policy,
                 game_spec=spec,
                 provenance=provenance,
-                guardrail_hook=guardrail_hook,
+                guardrail_hook=effective_hook,
                 budget=budget,
                 trace_path=args.trace_out,
                 on_step=on_step,

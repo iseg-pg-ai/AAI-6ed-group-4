@@ -46,8 +46,8 @@ What './run pipeline' runs end-to-end:
        - If local llama.cpp is configured in .env and not running yet, it automatically
          starts 'llama-server --jinja' in the background (logs to .cache/logs/llama-server.log),
          waits until the model is loaded, runs all sweeps, and stops it cleanly on finish or Ctrl+C.
-  4. Multi-condition eval sweeps: runs 'baseline', 'agent_raw_history', and 'agent_structured'
-     in sequence (resuming existing shards unless --overwrite is passed).
+  4. Multi-condition eval sweeps: runs 'baseline', 'agent_raw_history', 'agent_structured',
+     and 'agent_guarded' in sequence (resuming existing shards unless --overwrite is passed).
   5. Diagnostics ('diagnose'): writes plain-ASCII + JSON health & paired baseline diffs.
   6. Statistics ('analyze'): writes metrics.csv, security_matrix.csv, and summary.md.
   7. Charts ('WP-J5'): writes all 4 pairs of 300-DPI PNG + SVG figures.
@@ -55,10 +55,10 @@ What './run pipeline' runs end-to-end:
 
 Common commands (copy-paste ready):
   ./run pipeline --pilot
-      Fast 6-game Check-in pilot across all 3 runnable conditions + all reports & charts.
+      Fast 6-game Check-in pilot across all 4 runnable conditions + all reports & charts.
 
   ./run pipeline --full --trials 3
-      Full 45-game corpus (3 trials x 45 games x 3 conditions) + all reports & charts.
+      Full 45-game corpus (3 trials x 45 games x 4 conditions) + all reports & charts.
 
   ./run pipeline --pilot --with-checks
       Run code/type/offline unit tests first, then run the full pilot pipeline.
@@ -107,7 +107,7 @@ def build_pipeline_arg_parser() -> argparse.ArgumentParser:
         nargs="+",
         choices=CONDITION_NAMES,
         default=list(DEFAULT_RUNNABLE_CONDITIONS),
-        help="Conditions to run (default: baseline agent_raw_history agent_structured).",
+        help="Conditions to run (default: baseline agent_raw_history agent_structured agent_guarded).",
     )
     sweep.add_argument("--harness", choices=HARNESS_KINDS, default="python", help="Agent harness (default: python).")
     sweep.add_argument("--trials", type=int, default=1, help="Trials per game (default: 1; use 3 for pass@k/pass^k).")

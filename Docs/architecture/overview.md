@@ -1,6 +1,6 @@
 # Architecture Overview (`AAI-6ed-group-4`)
 
-As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-09`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-10`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
+As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-11`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-11b`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
 
 ---
 
@@ -25,8 +25,7 @@ flowchart TD
     end
 
     subgraph SEC_EVAL["Guardrails & Evaluation Layer"]
-        GR_DONE["src/guardrails/ (WP-J1 / WP-10)<br>patterns, input_shield, map_integrity,<br>tool_policy, pipeline, __init__"]:::eval
-        GR_PLAN["[planned] WP-11<br>approval_gate.py<br>(+ default CLI wiring)"]:::planned
+        GR_DONE["src/guardrails/ (WP-J1 / WP-10 / WP-11)<br>patterns, input_shield, map_integrity,<br>tool_policy, objective_verifier,<br>approval_gate, pipeline, __init__"]:::eval
         EVAL["src/evaluation/<br>grader, shard_store, runner,<br>eval_cli, validate_eval,<br>diagnostics, diagnostics_cli,<br>pipeline, pipeline_cli"]:::eval
         EVAL_J["WP-J3 / WP-J4<br>trace_viewer, stats,<br>stats_aggregate, stats_security,<br>stats_cli, stats_report"]:::eval
         EVAL_PLOTS["WP-J5<br>plots.py, plots_common.py,<br>plots_metrics.py, plots_security.py"]:::eval
@@ -36,9 +35,8 @@ flowchart TD
     LLM --> CORE
     AGENT --> ENV
     AGENT --> LLM
-    AGENT -. "GuardrailHook" .-> GR_PLAN
+    AGENT -. "GuardrailHook" .-> GR_DONE
     LG -. "reuses steps.py" .-> AGENT
-    GR_PLAN -. "uses patterns" .-> GR_DONE
     EVAL --> AGENT
     EVAL --> GR_DONE
     EVAL_J -. "reads shards & manifest" .-> EVAL

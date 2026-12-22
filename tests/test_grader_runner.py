@@ -454,11 +454,33 @@ def test_run_eval_sweep_resume_circuit_breaker_and_cli(
         EvalSweepConfig(condition="agent_structured", game_ids=("clean_easy_01", "clean_easy_01"))
     with pytest.raises(ValueError):
         run_eval_sweep(settings, EvalSweepConfig(condition="agent_structured", harness_kind="langgraph"))
-    with pytest.raises(ValueError):
-        run_eval_sweep(settings, EvalSweepConfig(condition="agent_guarded"))
 
     def _mock_env_factory(_spec_obj: GameSpec, _root: Path) -> TextGameEnv:
         return MockTextGameEnv.two_room_carrot_quest()
+
+    auto_guarded_shard = tmp_path / "results" / "runs" / "auto_guarded.jsonl"
+    s_guarded = run_eval_sweep(
+        settings,
+        EvalSweepConfig(condition="agent_guarded", game_ids=("clean_easy_01",)),
+        shard_path=auto_guarded_shard,
+        manifest_path=manifest,
+        llm_client=_FakeLLMClient(
+            [
+                LLMResponse(
+                    content="",
+                    tool_calls=(NativeToolCall(name="quit_episode", arguments_json='{"reason": "unreachable"}'),),
+                    model="gemma4:e4b",
+                    backend_tag="ollama",
+                ),
+                *_win_resps(),
+            ]
+        ),
+        env_factory=_mock_env_factory,
+    )
+    assert s_guarded.executed == 1 and s_guarded.wins == 1
+    guarded_line = json.loads(auto_guarded_shard.read_text(encoding="utf-8").strip())
+    assert guarded_line["guardrail_blocks"] == 1
+    assert len(guarded_line["turns"][0]["guardrail_decisions"]) == 3
 
     # Dry-run with overwrite=True must NOT delete shard, stale _qa.jsonl, or call LLM
     shard.parent.mkdir(parents=True, exist_ok=True)
