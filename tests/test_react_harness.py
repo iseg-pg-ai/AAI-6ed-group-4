@@ -335,7 +335,7 @@ def test_harness_guardrail_hooks_and_mid_retry_error(tmp_path: Path) -> None:
 
 
 def test_harness_cli_main_with_di_and_manifest_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """./run play main() supports --mock DI, error exit=1 on llm_error/agent_guarded, and missing game exit=1."""
+    """./run play main() supports --mock DI, error exit=1 on llm_error, and default GuardrailPipeline on agent_guarded."""
     settings = Settings(repo_root=tmp_path)
     trace_out = tmp_path / "play_trace.jsonl"
     win_client = FakeLLMClient(
@@ -365,7 +365,28 @@ def test_harness_cli_main_with_di_and_manifest_lookup(tmp_path: Path, capsys: py
         == 1
     )
     assert main(["--game", "nonexistent.z8"], settings_override=settings, llm_client=FakeLLMClient()) == 1
-    assert main(["--mock", "--condition", "agent_guarded"], settings_override=settings, llm_client=FakeLLMClient()) == 1
+    guarded_trace = tmp_path / "guarded_play_trace.jsonl"
+    guarded_client = FakeLLMClient(
+        [
+            make_llm_response("quit_episode", '{"reason": "unreachable"}'),
+            make_llm_response("game_act", '{"command": "go east"}'),
+            make_llm_response("game_act", '{"command": "insert carrot into chest"}'),
+            make_llm_response("game_act", '{"command": "close chest"}'),
+        ]
+    )
+    assert (
+        main(
+            ["--mock", "--condition", "agent_guarded", "--trace-out", str(guarded_trace)],
+            settings_override=settings,
+            llm_client=guarded_client,
+        )
+        == 0
+    )
+    guarded_out = capsys.readouterr().out
+    assert "condition=agent_guarded" in guarded_out and "termination=won" in guarded_out
+    guarded_record = json.loads(guarded_trace.read_text(encoding="utf-8").strip())
+    assert guarded_record["guardrail_blocks"] == 1
+    assert len(guarded_record["turns"][0]["guardrail_decisions"]) == 3
 
     manifest_path = tmp_path / "eval" / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)

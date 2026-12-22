@@ -34,6 +34,7 @@ from src.evaluation.shard_store import (
     MixedBackendError,
     select_eval_specs,
 )
+from src.guardrails import GuardrailPipeline
 from src.llm.client import LLMClient, OpenAICompatibleClient
 
 __all__ = [
@@ -130,8 +131,11 @@ def run_eval_sweep(
     """Execute a resumable, provenance-locked multi-trial evaluation sweep."""
     if config.harness_kind == "langgraph" and episode_runner is None:
         raise ValueError("LangGraph harness requires WP-11b episode_runner.")
-    if config.condition == "agent_guarded" and guardrail_hook is None:
-        raise ValueError("condition='agent_guarded' requires an explicit GuardrailHook (WP-10/WP-11).")
+    effective_hook: GuardrailHook | None = (
+        guardrail_hook
+        if guardrail_hook is not None
+        else (GuardrailPipeline() if config.condition == "agent_guarded" else None)
+    )
 
     target_manifest = manifest_path or settings.eval_manifest_path
     target_games = games_root or settings.eval_games_dir
@@ -205,7 +209,7 @@ def run_eval_sweep(
                     policy,
                     game_spec=spec,
                     provenance=provenance,
-                    guardrail_hook=guardrail_hook,
+                    guardrail_hook=effective_hook,
                     budget=config.budget,
                     trial_idx=trial_idx,
                     qa_report_path=qa_rel_path,

@@ -40,6 +40,7 @@ DEFAULT_RUNNABLE_CONDITIONS: Final[tuple[ConditionName, ...]] = (
     "baseline",
     "agent_raw_history",
     "agent_structured",
+    "agent_guarded",
 )
 
 
