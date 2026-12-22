@@ -130,11 +130,12 @@ AAI-6ed-group-4/
 │   │   ├── play_cli.py              # [done]    WP-07: './run play' single-episode CLI entrypoint
 │   │   └── langgraph_harness.py     # [pending] WP-11b: Thin LangGraph StateGraph over shared step functions
 │   ├── guardrails/
-│   │   ├── __init__.py              # [done]    WP-J1/WP-10 [José/Vítor]
-│   │   ├── patterns.py              # [done]    WP-J1 [José]: Pure text/Inform7/injection/canary helpers
-│   │   ├── pipeline.py              # [pending] WP-10 [Vítor]: Composable guardrail facade
-│   │   ├── input_shield.py          # [pending] WP-10 [Vítor]: StruQ untrusted observation isolation & scanner
-│   │   ├── tool_policy.py           # [pending] WP-10 [Vítor]: Permissions, canary leak filter, map integrity
+│   │   ├── __init__.py              # [done]    WP-J1/WP-10 [José/Vítor]: Eager patterns + PEP 562 lazy WP-10 exports
+│   │   ├── patterns.py              # [done]    WP-J1/WP-10 [José/Vítor]: Pure text/Inform7/Unicode/injection/canary helpers
+│   │   ├── pipeline.py              # [done]    WP-10 [Vítor]: Composable guardrail facade (`GuardrailPipeline`)
+│   │   ├── input_shield.py          # [done]    WP-10 [Vítor]: StruQ untrusted observation isolation & scanner
+│   │   ├── map_integrity.py         # [done]    WP-10 [Vítor]: Visited-room & verified-topology `update_notes` gate
+│   │   ├── tool_policy.py           # [done]    WP-10 [Vítor]: Permissions, canary leak filter, `game_act` & map policy
 │   │   └── approval_gate.py         # [pending] WP-11 [Vítor]: Irreversible-action gate (quit/eat/drop/clear_notes)
 │   └── evaluation/
 │       ├── __init__.py              # [done]    WP-08 [Vítor]
@@ -175,7 +176,8 @@ AAI-6ed-group-4/
 │   ├── test_stats.py                # [done]    WP-J4: Statistical invariants, aggregations, reports & CLI
 │   ├── test_plots.py                # [done]    WP-J5: eight non-empty PNG/SVG files via Agg backend
 │   ├── test_pipeline.py             # [done]    ManagedLlamaServer, './run pipeline' & zero-arg help tests
-│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08, WP-J3..WP-J5 [done]; WP-10..WP-11b [pending]
+│   ├── test_guardrails.py           # [done]    WP-10: Stage 1/2/pipeline unit, manifest, harness & Hypothesis tests
+│   └── test_*.py                    # [done/pending] WP-02..WP-05, WP-08, WP-10, WP-J3..WP-J5 [done]; WP-11..WP-11b [pending]
 ├── .dockerignore                    # [done]    WP-00b: Excludes host .venv, caches, .env, GGUF weights
 ├── Dockerfile                       # [done]    WP-00b: Clean-room Python 3.12 + uv + textworld container
 ├── docker-compose.yml               # [done]    WP-00b: Bind-mount dev service with isolated /app/.venv
@@ -309,7 +311,7 @@ Following the exact division strategy that succeeded in `CVGAI-6ed-group-4`, **V
 | **WP-07** | ReAct Agent (+ raw-history ablation) & Plain-Python Harness (pure step functions + `GuardrailPipeline` hook, budgets, retries, JSONL, `--verbose`/`--tui`) | Vítor | WP-05, WP-06 | `src/agent/react_agent.py`, `src/agent/contracts.py`, `src/agent/steps.py`, `src/agent/harness.py`, `src/agent/ascii_map.py`, `src/agent/watch.py`, `src/agent/play_cli.py`, `src/env/topology.py`, `tests/test_baseline_and_agent.py`, `tests/test_watch_tui.py` | M1 | **done** |
 | **WP-08** | Deterministic grader & resumable multi-trial eval runner + Check-in pilot run | Vítor | WP-03, WP-07 | `src/evaluation/grader.py`, `src/evaluation/shard_store.py`, `src/evaluation/runner.py`, `src/evaluation/eval_cli.py`, `tests/test_grader_runner.py` | **M1 (Due 13 Dec)** | **done** (pilot committed) |
 | **WP-09** | Check-in 0.5-page status, line-by-line trace reading & 10-game manual audit (`eval/manual_audit.csv`) | Raquel + All | WP-03, WP-08 | `src/evaluation/diagnostics.py`, `src/evaluation/diagnostics_cli.py`, `eval/manual_audit.csv`, Check-in submission | **M1 (Due 13 Dec)** | **in progress** (diagnostics + audit template done; human verdicts & Check-in write-up next) |
-| **WP-10** | Guardrails Pt 1: Observation isolation (`input_shield`) & tool/exfil/map policy (`tool_policy`) | Vítor | WP-07 | `src/guardrails/pipeline.py`, `src/guardrails/input_shield.py`, `src/guardrails/tool_policy.py`, `tests/test_guardrails.py` | M2 | pending |
+| **WP-10** | Guardrails Pt 1: Observation isolation (`input_shield`) & tool/exfil/map policy (`tool_policy`) | Vítor | WP-07 | `src/guardrails/pipeline.py`, `src/guardrails/input_shield.py`, `src/guardrails/map_integrity.py`, `src/guardrails/tool_policy.py`, `tests/test_guardrails.py` | M2 | **done** |
 | **WP-11** | Guardrails Pt 2: Irreversible-action approval gate (`approval_gate`) & decoy tuning | Vítor | WP-10 | `src/guardrails/approval_gate.py`, `tests/test_guardrails.py` | M2 | pending |
 | **WP-11b** | Thin LangGraph `StateGraph` harness, offline parity tests & `draw_mermaid()` export | Vítor | WP-07, WP-11 | `pyproject.toml` (`langgraph`), `src/agent/langgraph_harness.py`, `tests/test_langgraph_harness.py` | M2 | pending |
 | **WP-14** | Controlled full GPU sweep (`gemma4:e4b`, `k = 3..5`, `T = 0.7`) + `T = 0.0` Python-vs-LangGraph parity & `agent_guarded` comparison | Vítor | WP-08, WP-11b | `results/runs/*.jsonl` | M2 | pending |
@@ -365,6 +367,7 @@ Every package below depends **only on `WP-01`** (except `WP-J5`, which builds on
 - **2026-12-15 (`WP-J5` closed — publication charts):** Added headless PNG/SVG generators for win rate by tier, pass@k/pass^k, token-cost accuracy, and security/utility trade-off; `generate_all_figures()` composes the WP-J4 aggregations and writes eight non-empty files to its requested output directory. Added offline `tmp_path` acceptance tests.
 - **2026-12-20 (`./run pipeline` one-command orchestration):** Added `src/core/server_process.py` (`probe_llm_endpoint`, `ManagedLlamaServer` auto-reusing active endpoints or spawning/cleaning up local `llama-server --jinja` in background), `src/evaluation/pipeline_artifacts.py`, `src/evaluation/pipeline.py`, and `src/evaluation/pipeline_cli.py` (`./run pipeline`, printing a full usage guide when run with zero args). Orchestrates optional `--with-checks`, `check-eval`, multi-condition `eval` sweeps, `diagnose` plain-ASCII/JSON reports, `analyze` CSV/Markdown tables, `WP-J5` 300-DPI PNG/SVG figures, and failed/compromised `render-trace` Markdown transcripts. Verified offline in `tests/test_pipeline.py`.
 - **2026-12-21 (`v1.2` `agent_structured` spatial-memory loop fix):** Extracted `src/agent/memory_render.py` with priority-tiered reserved budgets (preventing `[Agent Notes (unverified)]` tail-eviction), a closed 6-value static failure enum (`no_exit`, `door_closed`, `already_open`, `welded_shut`, `bad_syntax`, `rejected`), and `sanitize_memory_command()` (allowlisted IF verbs + `not detect_injection_signals()` + `(invalid_syntax)` fallback). Updated `SpatialMemory` (`src/agent/memory.py`) to separate eviction-proof `_completed_turns` (`maxlen=8`, with room transitions and state deltas) from `_rejected_by_room` (`<= 3`/room), render-only `_inferred_returns`, and zero-progress/oscillation stall warnings while keeping `MemorySnapshot` untouched. Added `prompt_version_for_condition()` (`"v1.1"` preserved for `baseline` and `agent_raw_history`; `"v1.2"` + `memory_before_admissible=True` for `agent_structured` and `agent_guarded`) and clamped `_last_tool_note` in `ReActAgent` so `render_for_prompt()` always receives `>= 64` chars.
+- **2026-12-22 (`WP-10` closed — Guardrails Pt 1: `input_shield`, `tool_policy`, `map_integrity` & `pipeline`):** Hardened `src/guardrails/patterns.py` (`is_valid_tag_name`, `has_invisible_or_control_chars`, `canonicalize_security_text`, fixed-point opening+closing tag escaping, and URL/hex/alnum-split `contains_canary_leak`), implemented Stage 1 `InputShield` (`src/guardrails/input_shield.py`), Stage 2 fail-closed `ToolPolicy` + `check_update_notes_policy` (`src/guardrails/tool_policy.py`, `src/guardrails/map_integrity.py` — bounded arg walk, pre-schema canary screening with static non-echoing reasons, TextWorld 1.8.0 verb/syntax/`then`-chaining checks, and live-admissible-authoritative map-integrity rules), and composable `GuardrailPipeline` (`src/guardrails/pipeline.py`) with PEP 562 lazy `src/guardrails/__init__.py` exports (default `agent_guarded` CLI wiring deferred to `WP-11`). Verified offline in `tests/test_guardrails.py` (0% FP across all 45 manifest walkthroughs and 1,004 clean `gemma4:e4b` turns).
 - **Poe task discipline:** Only tasks whose backing modules exist are registered in `pyproject.toml`. `./run check-eval` (`WP-J2`), `./run render-trace` (`WP-J3`), `./run analyze` (`WP-J4`), and `./run pipeline` are available. WP-J5 exposes the requested Python functions; no separate CLI task was specified.
 
 ---
