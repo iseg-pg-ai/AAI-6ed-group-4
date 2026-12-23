@@ -234,6 +234,9 @@ def prepare_eval_shard(
         if not dry_run:
             check_unsandboxed_path(target_shard, label="shard_path")
             target_shard.unlink(missing_ok=True)
+            err_sidecar = target_shard.with_name(f"{target_shard.stem}_llm_errors.jsonl")
+            check_unsandboxed_path(err_sidecar, label="llm_errors_path")
+            err_sidecar.unlink(missing_ok=True)
             if qa_report_path is not None:
                 check_unsandboxed_path(qa_report_path, label="qa_report_path")
                 qa_report_path.unlink(missing_ok=True)

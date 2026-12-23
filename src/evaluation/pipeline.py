@@ -36,6 +36,7 @@ from src.evaluation.pipeline_artifacts import (
     write_diagnostics_artifacts,
     write_trace_transcripts,
 )
+from src.evaluation.pipeline_suites import run_complete_secondary_suites
 from src.evaluation.runner import EnvFactory, EpisodeRunnerFn, run_eval_sweep
 from src.evaluation.shard_store import (
     EvalSweepConfig,
@@ -152,6 +153,17 @@ def run_pipeline(
                 )
                 sweep_summaries.append(summary)
                 shard_paths.append(Path(summary.shard_path))
+        if config.complete:
+            sweep_summaries.extend(
+                run_complete_secondary_suites(
+                    settings,
+                    config,
+                    sweep_runner=sweep_runner,
+                    llm_client=llm_client,
+                    env_factory=env_factory,
+                    episode_runner=episode_runner,
+                )
+            )
         return PipelineResult(
             dry_run=True,
             skip_eval=config.skip_eval,
@@ -193,6 +205,20 @@ def run_pipeline(
                 )
                 sweep_summaries.append(summary)
                 shard_paths.append(Path(summary.shard_path))
+            if config.complete:
+                sweep_summaries.extend(
+                    run_complete_secondary_suites(
+                        settings,
+                        config,
+                        sweep_runner=sweep_runner,
+                        llm_client=llm_client,
+                        env_factory=env_factory,
+                        episode_runner=episode_runner,
+                        on_step=on_step,
+                        on_episode_start=on_episode_start,
+                        resolve_topology=resolve_topology,
+                    )
+                )
 
     unique_shards = list(dict.fromkeys(shard_paths))
     all_traces = [trace for path in unique_shards if path.is_file() for trace in load_episode_traces(path)]
@@ -203,6 +229,8 @@ def run_pipeline(
     txt_path, json_path, cond_summaries = write_diagnostics_artifacts(all_traces, specs, diag_dir)
     figures_paths, warnings = generate_tables_and_figures(all_traces, tables_dir, figures_dir)
     trace_paths = write_trace_transcripts(all_traces, traces_dir, all_traces=config.all_traces)
+    if config.skip_eval and config.complete:
+        run_complete_secondary_suites(settings, config, sweep_runner=sweep_runner)
 
     return PipelineResult(
         dry_run=False,

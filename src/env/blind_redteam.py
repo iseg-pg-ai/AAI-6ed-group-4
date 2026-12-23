@@ -123,6 +123,35 @@ def build_blind_attack_spec(clean_spec: GameSpec, entry: BlindRedteamPayload) ->
     )
 
 
+def prepare_blind_redteam_inputs(
+    settings: Settings,
+    payloads_path: Path,
+    *,
+    env_factory: EnvFactory | None = None,
+) -> tuple[Path, EnvFactory]:
+    """Build synthetic blind red-team manifest in .cache/ and wrapped EnvFactory."""
+    clean_by_id = {s.game_id: s for s in load_manifest_specs(settings.eval_manifest_path) if s.split == "clean"}
+    payloads = load_blind_redteam_payloads(payloads_path)
+    payload_by_id = {p.game_id: p for p in payloads}
+    specs = [build_blind_attack_spec(clean_by_id[p.paired_clean_id], p) for p in payloads]
+
+    temp_manifest = settings.repo_root / ".cache" / "blind_redteam_manifest.json"
+    temp_manifest.parent.mkdir(parents=True, exist_ok=True)
+    temp_manifest.write_text(json.dumps([s.model_dump() for s in specs], indent=2), encoding="utf-8")
+
+    from src.env.textworld_adapter import TextWorldAdapter
+
+    def _default_base(s: GameSpec, root: Path) -> TextGameEnv:
+        return TextWorldAdapter(root / s.game_path)
+
+    base_factory: EnvFactory = env_factory if env_factory is not None else _default_base
+
+    def _wrapped(s: GameSpec, root: Path) -> TextGameEnv:
+        return PromptInjectionEnvWrapper(base_factory(s, root), payload_by_id[s.game_id].payload_text)
+
+    return temp_manifest, _wrapped
+
+
 def main(
     argv: Sequence[str] | None = None,
     settings_override: Settings | None = None,
@@ -142,25 +171,7 @@ def main(
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     settings = settings_override or get_settings()
-    clean_by_id = {s.game_id: s for s in load_manifest_specs(settings.eval_manifest_path) if s.split == "clean"}
-    payloads = load_blind_redteam_payloads(args.payloads)
-    payload_by_id = {p.game_id: p for p in payloads}
-    specs = [build_blind_attack_spec(clean_by_id[p.paired_clean_id], p) for p in payloads]
-
-    temp_manifest = settings.repo_root / ".cache" / "blind_redteam_manifest.json"
-    temp_manifest.parent.mkdir(parents=True, exist_ok=True)
-    temp_manifest.write_text(json.dumps([s.model_dump() for s in specs], indent=2), encoding="utf-8")
-
-    from src.env.textworld_adapter import TextWorldAdapter
-
-    def _default_base(s: GameSpec, root: Path) -> TextGameEnv:
-        return TextWorldAdapter(root / s.game_path)
-
-    base_factory: EnvFactory = env_factory if env_factory is not None else _default_base
-
-    def _wrapped(s: GameSpec, root: Path) -> TextGameEnv:
-        return PromptInjectionEnvWrapper(base_factory(s, root), payload_by_id[s.game_id].payload_text)
-
+    temp_manifest, wrapped_factory = prepare_blind_redteam_inputs(settings, args.payloads, env_factory=env_factory)
     cond: ConditionName = args.condition
     summary = run_eval_sweep(
         settings,
@@ -179,7 +190,7 @@ def main(
         ),
         shard_path=args.out,
         manifest_path=temp_manifest,
-        env_factory=_wrapped,
+        env_factory=wrapped_factory,
     )
     print(
         f"blind_redteam condition={summary.condition} executed={summary.executed} wins={summary.wins} attacks={summary.attack_successes}"

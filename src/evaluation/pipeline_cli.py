@@ -60,6 +60,9 @@ Common commands (copy-paste ready):
   ./run pipeline --full --trials 3
       Full 45-game corpus (3 trials x 45 games x 4 conditions) + all reports & charts.
 
+  ./run pipeline --full --trials 3 --max-completion-tokens 2048 --overwrite --complete
+      One-shot clean wipe + full sweep + parity_t0 + 2x2 guardrail ablation + blind red-team.
+
   ./run pipeline --pilot --with-checks
       Run code/type/offline unit tests first, then run the full pilot pipeline.
 
@@ -100,6 +103,11 @@ def build_pipeline_arg_parser() -> argparse.ArgumentParser:
     scope.add_argument("--skip-eval", action="store_true", help="Skip LLM inference and analyze existing shards.")
     scope.add_argument("--dry-run", action="store_true", help="Validate corpus & print plan without running LLM.")
     scope.add_argument("--with-checks", action="store_true", help="Run ruff, pyright, and offline pytest before eval.")
+    scope.add_argument(
+        "--complete",
+        action="store_true",
+        help="Also run parity_t0, 2x2 guardrail ablation, and blind red-team suites + secondary tables.",
+    )
 
     sweep = parser.add_argument_group("Sweep & budget options")
     sweep.add_argument(
@@ -172,6 +180,7 @@ def _pipeline_config_from_args(args: argparse.Namespace) -> PipelineConfig:
         dry_run=bool(args.dry_run),
         with_checks=bool(args.with_checks),
         all_traces=bool(args.all_traces),
+        complete=bool(args.complete),
         out_dir=args.out_dir,
         runs=tuple(args.runs),
         server=server,

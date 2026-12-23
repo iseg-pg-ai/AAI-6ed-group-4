@@ -64,6 +64,7 @@ class PipelineConfig(BaseModel):
     dry_run: bool = False
     with_checks: bool = False
     all_traces: bool = False
+    complete: bool = False
     out_dir: Path | None = None
     runs: tuple[Path, ...] = ()
     server: ServerManagementConfig = ServerManagementConfig()
