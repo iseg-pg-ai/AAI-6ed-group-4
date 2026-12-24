@@ -202,7 +202,9 @@ def write_trace_transcripts(traces: Sequence[EpisodeTrace], traces_dir: Path, *,
         if not selected:
             continue
         out_path = traces_dir / f"{condition}_{suffix}.md"
-        rendered = "\n\n---\n\n".join(render_episode_markdown(trace) for trace in selected) + "\n"
+        rendered = (
+            "\n\n---\n\n".join(render_episode_markdown(trace, include_context=False) for trace in selected) + "\n"
+        )
         write_text_nofollow(out_path, rendered, label="trace_markdown")
         written.append(out_path)
     return tuple(written)

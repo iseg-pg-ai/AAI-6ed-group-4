@@ -119,6 +119,10 @@ def aggregate_overall_split_metrics(
     return rows
 
 
+def _clean_zero(value: float) -> float:
+    return 0.0 if abs(value) < 1e-12 else value
+
+
 def _paired_row(
     *,
     comparison: str,
@@ -146,12 +150,12 @@ def _paired_row(
         "harness_scope": harness_scope,
         "split": split,
         "n_games": len(pairs),
-        "win_rate_delta": sum(win_deltas) / len(win_deltas),
-        "win_rate_ci_low": w_lo,
-        "win_rate_ci_high": w_hi,
-        "score_delta": sum(score_deltas) / len(score_deltas),
-        "score_ci_low": s_lo,
-        "score_ci_high": s_hi,
+        "win_rate_delta": _clean_zero(sum(win_deltas) / len(win_deltas)),
+        "win_rate_ci_low": _clean_zero(w_lo),
+        "win_rate_ci_high": _clean_zero(w_hi),
+        "score_delta": _clean_zero(sum(score_deltas) / len(score_deltas)),
+        "score_ci_low": _clean_zero(s_lo),
+        "score_ci_high": _clean_zero(s_hi),
     }
 
 

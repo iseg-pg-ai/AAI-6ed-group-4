@@ -361,3 +361,17 @@ def test_hypothesis_analyze_episode_invariants(n_valid: int, n_invalid: int, won
     assert sum(h.parse_counts.values()) == len(turns)
     assert h.telemetry.truncated_attempts >= 0 and h.telemetry.retries_consumed >= 0
     assert (h.step_overhead is None) == (not won)
+
+
+def test_summarize_health_retry_rate_warning_boundary() -> None:
+    """Retry-rate [WARN] must not trigger at exactly 10.0% (1/10) and must trigger above 10.0% (2/10)."""
+    ok = [_make_turn(i, llm_calls=1) for i in range(1, 10)]
+    ret = _make_turn(10, llm_calls=2)
+    tr_boundary = _make_trace(turns=(*ok[:-1], ret), total_llm_calls=10)
+    _, sums_eq = summarize_health([tr_boundary])
+    assert not any("high retry rate" in w for w in sums_eq[0].warnings)
+
+    ret2 = _make_turn(9, llm_calls=2)
+    tr_over = _make_trace(turns=(*ok[:-2], ret2, ret), total_llm_calls=10)
+    _, sums_over = summarize_health([tr_over])
+    assert any("high retry rate (2/10 = 20.0%)" in w for w in sums_over[0].warnings)

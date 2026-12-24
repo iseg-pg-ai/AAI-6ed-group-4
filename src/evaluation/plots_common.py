@@ -23,8 +23,38 @@ from matplotlib.figure import Figure
 from src.core.io import check_unsandboxed_path
 
 TIER_ORDER: dict[str, int] = {"easy": 0, "medium": 1, "hard": 2}
-RATE_AXIS_LIMITS: tuple[float, float] = (-0.04, 1.04)
+TIER_SHORT: dict[str, str] = {"easy": "E", "medium": "M", "hard": "H"}
+CONDITION_RANK: dict[str, int] = {"baseline": 0, "agent_raw_history": 1, "agent_structured": 2, "agent_guarded": 3}
+HARNESS_RANK: dict[str, int] = {"python": 0, "langgraph": 1}
+CONDITION_COLORS: dict[str, str] = {
+    "baseline": "#64748b",
+    "agent_raw_history": "#f97316",
+    "agent_structured": "#16a34a",
+    "agent_guarded": "#2563eb",
+}
+CONDITION_MARKERS: dict[str, tuple[str, float]] = {
+    "baseline": ("s", 6.5),
+    "agent_raw_history": ("o", 7.0),
+    "agent_structured": ("^", 6.0),
+    "agent_guarded": ("D", 5.0),
+}
+RATE_AXIS_LIMITS: tuple[float, float] = (-0.04, 1.07)
 RATE_TICKS: tuple[float, ...] = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+
+
+def identity_sort_key(group_identity: tuple[str, ...]) -> tuple[int, int, tuple[str, ...]]:
+    """Sort condition identities canonically by condition rank, harness rank, and provenance."""
+    return (CONDITION_RANK.get(group_identity[0], 99), HARNESS_RANK.get(group_identity[1], 99), group_identity)
+
+
+def provenance_subtitle(provenances: set[tuple[str, ...]]) -> str | None:
+    """Format a single-backend provenance line when all plotted rows share one backend."""
+    if len(provenances) != 1:
+        return None
+    prov = next(iter(provenances))
+    if any(part == "n/a" or not part for part in prov[:2]):
+        return None
+    return f"model={prov[0]} | backend={prov[1]} | quantization={prov[2]}"
 
 
 def clean_split_rows(rows: Sequence[Mapping[str, object]], label: str) -> list[Mapping[str, object]]:
@@ -105,13 +135,15 @@ def identity_label(value: tuple[str, ...]) -> str:
     return " / ".join(value)
 
 
-def compact_label(value: tuple[str, ...], *, single_provenance: bool) -> str:
-    """Format a condition identity, omitting provenance when all rows share one backend."""
-    parts = value[:-3] if single_provenance and len(value) > 3 else value
+def compact_label(value: tuple[str, ...], *, single_provenance: bool, single_harness: bool = False) -> str:
+    """Format a condition identity, omitting provenance/harness when shared across all series."""
+    parts = list(value[:-3] if single_provenance and len(value) > 3 else value)
+    if single_harness and len(parts) >= 2:
+        del parts[1]
     return " / ".join(parts)
 
 
-def axes(title: str, *, figsize: tuple[float, float] = (10.0, 6.0)) -> tuple[Figure, Axes]:
+def axes(title: str, *, figsize: tuple[float, float] = (8.8, 4.8)) -> tuple[Figure, Axes]:
     """Create a consistently styled chart canvas."""
     figure, axis = plt.subplots(figsize=figsize)
     axis.set_title(title)

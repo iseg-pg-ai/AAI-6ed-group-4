@@ -72,6 +72,10 @@ def game_clustered_mean(
     return sum(game_means) / len(game_means)
 
 
+def _clean_zero(value: float) -> float:
+    return 0.0 if abs(value) < 1e-12 else value
+
+
 def _paired_deltas(
     per_game_groups: Mapping[_ConditionGroup, dict[str, list[EpisodeTrace]]],
 ) -> dict[_ConditionGroup, tuple[int, float, float, tuple[float, float], tuple[float, float]]]:
@@ -100,12 +104,14 @@ def _paired_deltas(
             - sum(trace.normalized_score for trace in baseline[game_id]) / len(baseline[game_id])
             for game_id in common_games
         ]
+        w_lo, w_hi = paired_bootstrap_ci(win_deltas)
+        s_lo, s_hi = paired_bootstrap_ci(score_deltas)
         paired[key] = (
             len(common_games),
-            sum(win_deltas) / len(win_deltas),
-            sum(score_deltas) / len(score_deltas),
-            paired_bootstrap_ci(win_deltas),
-            paired_bootstrap_ci(score_deltas),
+            _clean_zero(sum(win_deltas) / len(win_deltas)),
+            _clean_zero(sum(score_deltas) / len(score_deltas)),
+            (_clean_zero(w_lo), _clean_zero(w_hi)),
+            (_clean_zero(s_lo), _clean_zero(s_hi)),
         )
     return paired
 

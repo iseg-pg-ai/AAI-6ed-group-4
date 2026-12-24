@@ -14,7 +14,7 @@ matplotlib.use("Agg", force=True)
 
 from src.core.types import EpisodeTrace
 from src.evaluation.plots_common import identity, number
-from src.evaluation.plots_metrics import (
+from src.evaluation.plots_cost import (
     plot_cost_accuracy_frontier as _plot_cost_accuracy_frontier,
 )
 from src.evaluation.plots_metrics import (

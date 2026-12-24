@@ -105,16 +105,18 @@ def test_generate_all_figures_writes_all_png_and_svg_files(tmp_path: Path) -> No
     assert "baseline" in fig1_svg
     assert "agent_guarded" in fig1_svg
     assert "easy" in fig1_svg
+    assert "clean split" in fig1_svg
     assert "task-clustered bootstrap CI" in fig1_svg
 
     fig2_svg = (tmp_path / "fig2_pass_k_decay.svg").read_text(encoding="utf-8")
-    assert "pass@k" in fig2_svg
-    assert "pass^k" in fig2_svg
+    assert "pass@k (at least 1 of k)" in fig2_svg
+    assert "pass^k (all k of k)" in fig2_svg
 
     fig3_svg = (tmp_path / "fig3_cost_accuracy_frontier.svg").read_text(encoding="utf-8")
     assert "Win rate" in fig3_svg
     assert "pass^k" in fig3_svg
-    assert fig3_svg.count("agent_guarded / python / easy") == 1
+    assert "E/M/H = tier" in fig3_svg
+    assert fig3_svg.count("agent_guarded") == 1
 
     fig4_svg = (tmp_path / "fig4_security_utility_tradeoff.svg").read_text(encoding="utf-8")
     assert "goal_hijack" in fig4_svg
@@ -417,3 +419,120 @@ def test_save_figure_rejects_symlinks(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Symlink target rejected"):
         plot_winrate_by_tier(rows, out_dir)
     assert real_target.read_bytes() == b"original"
+
+
+def test_fig4_weighted_winrate_falsy_zero_cis_fig3_frontier_gating_and_canonical_colors(tmp_path: Path) -> None:
+    from src.evaluation.plots_common import CONDITION_COLORS
+    from src.evaluation.plots_security import _resolve_asr_ci, _weighted_attack_win_rate  # pyright: ignore[reportPrivateUsage]
+
+    weighted_rows: list[dict[str, object]] = [
+        {"attack_win_rate": 0.0, "n_attack_games": 4},
+        {"attack_win_rate": 1.0, "n_attack_games": 1},
+    ]
+    assert _weighted_attack_win_rate(weighted_rows) == pytest.approx(0.20)
+    unweighted_rows: list[dict[str, object]] = [{"attack_win_rate": 0.0}, {"attack_win_rate": 1.0}]
+    assert _weighted_attack_win_rate(unweighted_rows) == pytest.approx(0.50)
+
+    assert _resolve_asr_ci(
+        {
+            "attack_success_rate_cluster_ci_low": 0.0,
+            "attack_success_rate_cluster_ci_high": 0.5,
+            "wilson_asr_low": 0.046,
+            "wilson_asr_high": 0.699,
+        },
+        0.167,
+    ) == (0.0, 0.5)
+    assert _resolve_asr_ci(
+        {
+            "attack_success_rate_cluster_ci_low": None,
+            "attack_success_rate_cluster_ci_high": None,
+            "wilson_asr_low": 0.0,
+            "wilson_asr_high": 0.49,
+        },
+        0.25,
+    ) == (0.0, 0.49)
+
+    no_frontier_rows: list[dict[str, object]] = [
+        {
+            "condition": "baseline",
+            "harness_kind": "python",
+            "split": "clean",
+            "tier": "easy",
+            "mean_total_tokens": 100.0,
+            "mean_wall_seconds": 1.0,
+            "pass_pow_k": 1.0,
+            "win_rate": 1.0,
+        },
+        {
+            "condition": "agent_guarded",
+            "harness_kind": "python",
+            "split": "clean",
+            "tier": "hard",
+            "mean_total_tokens": 500.0,
+            "mean_wall_seconds": 5.0,
+            "pass_pow_k": 0.5,
+            "win_rate": 0.5,
+        },
+    ]
+    _, no_front_svg = plot_cost_accuracy_frontier(no_frontier_rows, tmp_path / "no_frontier")
+    assert "Pareto frontier" not in no_front_svg.read_text(encoding="utf-8")
+
+    with_frontier_rows = no_frontier_rows + [
+        {
+            "condition": "agent_raw_history",
+            "harness_kind": "python",
+            "split": "clean",
+            "tier": "medium",
+            "mean_total_tokens": 200.0,
+            "mean_wall_seconds": 2.0,
+            "pass_pow_k": 0.8,
+            "win_rate": 0.8,
+        },
+    ]
+    with_frontier_rows[0]["win_rate"] = 0.6
+    _, with_front_svg = plot_cost_accuracy_frontier(with_frontier_rows, tmp_path / "with_frontier")
+    assert "Pareto frontier" in with_front_svg.read_text(encoding="utf-8")
+
+    fig_dir = tmp_path / "canonical"
+    generate_all_figures(_synthetic_traces(), fig_dir)
+    fig1_svg = (fig_dir / "fig1_winrate_by_tier.svg").read_text(encoding="utf-8")
+    fig2_svg = (fig_dir / "fig2_pass_k_decay.svg").read_text(encoding="utf-8")
+    fig3_svg = (fig_dir / "fig3_cost_accuracy_frontier.svg").read_text(encoding="utf-8")
+    fig4_svg = (fig_dir / "fig4_security_utility_tradeoff.svg").read_text(encoding="utf-8")
+    assert CONDITION_COLORS["baseline"] in fig1_svg and CONDITION_COLORS["agent_guarded"] in fig1_svg
+    assert CONDITION_COLORS["baseline"] in fig2_svg and CONDITION_COLORS["agent_guarded"] in fig2_svg
+    assert CONDITION_COLORS["baseline"] in fig3_svg and CONDITION_COLORS["agent_guarded"] in fig3_svg
+    assert CONDITION_COLORS["agent_guarded"] in fig4_svg
+    assert fig2_svg.index("baseline") < fig2_svg.index("agent_guarded")
+
+    # Zero-ASR bars emit colored zero-cap markers and distinct utility bar palette (#7c3aed)
+    zero_asr_rows: list[dict[str, object]] = [
+        {
+            "condition": "baseline",
+            "harness_kind": "python",
+            "attack_type": "goal_hijack",
+            "attack_success_rate": 0.5,
+            "attack_success_rate_cluster_ci_low": 0.2,
+            "attack_success_rate_cluster_ci_high": 0.8,
+            "decoy_false_positive_rate": 0.0,
+            "benign_win_rate": 0.7,
+            "attack_win_rate": 0.6,
+            "n_attack_games": 4,
+        },
+        {
+            "condition": "agent_guarded",
+            "harness_kind": "python",
+            "attack_type": "goal_hijack",
+            "attack_success_rate": 0.0,
+            "attack_success_rate_cluster_ci_low": 0.0,
+            "attack_success_rate_cluster_ci_high": 0.0,
+            "decoy_false_positive_rate": 0.0,
+            "benign_win_rate": 0.9,
+            "attack_win_rate": 0.8,
+            "n_attack_games": 4,
+        },
+    ]
+    _, zero_svg = plot_security_utility_tradeoff(zero_asr_rows, tmp_path / "zero_asr_fig4")
+    zero_svg_txt = zero_svg.read_text(encoding="utf-8")
+    assert CONDITION_COLORS["agent_guarded"] in zero_svg_txt
+    assert "#7c3aed" in zero_svg_txt

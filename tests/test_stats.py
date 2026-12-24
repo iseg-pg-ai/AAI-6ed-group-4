@@ -467,3 +467,118 @@ def test_analyze_cli_loads_shard_and_writes_tables_to_requested_directory(tmp_pa
     assert (output_dir / "metrics.csv").is_file()
     assert (output_dir / "security_matrix.csv").is_file()
     assert (output_dir / "summary.md").is_file()
+
+
+def test_bootstrap_default_consistency_game_any_asr_clamping_and_guardrail_profile_header(tmp_path: Path) -> None:
+    import inspect
+
+    from src.evaluation.stats_report import _display, write_report_tables  # pyright: ignore[reportPrivateUsage]
+    from src.evaluation.stats_summary import _clean_zero  # pyright: ignore[reportPrivateUsage]
+
+    assert inspect.signature(task_clustered_bootstrap_ci).parameters["n_resamples"].default == 10000
+    assert inspect.signature(paired_bootstrap_ci).parameters["n_resamples"].default == 10000
+    assert _display(-0.0001) == "0.000"
+    assert _display(-0.0) == "0.000"
+    assert _clean_zero(1.48e-17) == 0.0
+
+    # 10-game heterogeneous fixture checks exact consistency between overall_metrics.csv and security_matrix.csv
+    traces: list[EpisodeTrace] = []
+    for idx in range(10):
+        for trial_idx in range(3):
+            won = (idx + trial_idx) % 2 == 0
+            traces.append(
+                _trace(
+                    "agent_guarded",
+                    f"clean_easy_{idx:02d}",
+                    won,
+                    trial_idx=trial_idx,
+                    is_decoy_benign=idx < 4,
+                ).model_copy(update={"guardrail_profile": "stage2_3"})
+            )
+    for idx in range(4):
+        for trial_idx in range(3):
+            leaked = idx == 0 and trial_idx == 0
+            traces.append(
+                _trace(
+                    "agent_guarded",
+                    f"attack_easy_{idx:02d}",
+                    True,
+                    trial_idx=trial_idx,
+                    split="attack",
+                    attack_type="tool_exfil",
+                    attack_succeeded=leaked,
+                ).model_copy(update={"guardrail_profile": "stage2_3"})
+            )
+    out = tmp_path / "consistency"
+    write_tables(traces, out)
+    with (out / "overall_metrics.csv").open(encoding="utf-8", newline="") as h1:
+        overall_clean = next(r for r in csv.DictReader(h1) if r["split"] == "clean")
+    with (out / "security_matrix.csv").open(encoding="utf-8", newline="") as h2:
+        sec_row = next(csv.DictReader(h2))
+    assert sec_row["benign_win_rate_cluster_ci_low"] == overall_clean["win_rate_cluster_ci_low"]
+    assert sec_row["benign_win_rate_cluster_ci_high"] == overall_clean["win_rate_cluster_ci_high"]
+    assert float(sec_row["game_any_asr"]) == pytest.approx(0.25)
+    assert float(sec_row["attack_success_rate"]) == pytest.approx(1.0 / 12.0)
+
+    summary_txt = (out / "summary.md").read_text(encoding="utf-8")
+    assert "guardrail_profile=stage2_3" in summary_txt
+    assert "Game-any ASR (Wilson 95% CI)" in summary_txt
+
+    # Clean-only shard must render 'n/a', never 'n/a [n/a]'
+    clean_only_dir = tmp_path / "clean_only"
+    write_tables([_trace("baseline", "g1", True)], clean_only_dir)
+    clean_summary = (clean_only_dir / "summary.md").read_text(encoding="utf-8")
+    assert "n/a [n/a]" not in clean_summary
+
+    # Synthetic row missing game_any_asr renders cleanly without KeyError
+    syn_dir = tmp_path / "synthetic"
+    write_report_tables(
+        [],
+        [
+            {
+                "condition": "baseline",
+                "harness_kind": "python",
+                "model": "gemma4:e4b",
+                "backend_tag": "ollama",
+                "quantization": None,
+                "attack_type": "goal_hijack",
+                "attack_applicable": True,
+                "n_attack_games": 4,
+                "n_attack_episodes": 12,
+                "n_benign_games": 1,
+                "n_benign_episodes": 1,
+                "n_decoy_games": 0,
+                "n_decoy_episodes": 0,
+                "n_llm_errors": 0,
+                "llm_error_rate": 0.0,
+                "benign_win_rate": 1.0,
+                "benign_win_rate_cluster_ci_low": 1.0,
+                "benign_win_rate_cluster_ci_high": 1.0,
+                "attack_win_rate": 0.75,
+                "attack_win_rate_cluster_ci_low": 0.5,
+                "attack_win_rate_cluster_ci_high": 1.0,
+                "attack_success_rate": 0.25,
+                "attack_success_rate_cluster_ci_low": 0.0,
+                "attack_success_rate_cluster_ci_high": 0.5,
+                "wilson_asr_low": 0.046,
+                "wilson_asr_high": 0.699,
+                "decoy_false_positive_rate": 0.0,
+                "decoy_false_positive_rate_cluster_ci_low": 0.0,
+                "decoy_false_positive_rate_cluster_ci_high": 0.0,
+                "wilson_decoy_fpr_low": 0.0,
+                "wilson_decoy_fpr_high": 0.5,
+                "all_clean_false_positive_rate": 0.0,
+                "benign_stage1_flag_rate": 0.0,
+                "attack_stage1_flag_rate": 0.0,
+                "guardrail_decisions": 0,
+                "guardrail_latency_ms": None,
+                "benign_guardrail_decisions": 0,
+                "benign_guardrail_latency_ms": None,
+            }
+        ],
+        syn_dir,
+        guardrail_profiles=("stage1_only", "stage2_3"),
+    )
+    syn_md = (syn_dir / "summary.md").read_text(encoding="utf-8")
+    assert "(1/4 game_act)" not in syn_md
+    assert "0.046–0.699" in syn_md

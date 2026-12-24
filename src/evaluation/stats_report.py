@@ -49,7 +49,9 @@ def _display(value: object) -> str:
     if value is None:
         return "n/a"
     if isinstance(value, float):
-        return f"{value:.3f}"
+        cleaned = 0.0 if abs(value) < 1e-12 else value
+        formatted = f"{cleaned:.3f}"
+        return "0.000" if formatted == "-0.000" else formatted
     text = html.escape(str(value), quote=False)
     for bad in ("\r", "\n", "\t", "\u2028", "\u2029"):
         text = text.replace(bad, " ")
@@ -57,15 +59,17 @@ def _display(value: object) -> str:
 
 
 def _ci(row: dict[str, object], low_key: str, high_key: str) -> str:
-    if row[low_key] is None or row[high_key] is None:
+    lo, hi = row.get(low_key), row.get(high_key)
+    if lo is None or hi is None:
         return "n/a"
-    return f"{_display(row[low_key])}–{_display(row[high_key])}"
+    return f"{_display(lo)}–{_display(hi)}"
 
 
 def _delta_ci(row: dict[str, object], delta_key: str, low_key: str, high_key: str) -> str:
-    if row[delta_key] is None or row[low_key] is None or row[high_key] is None:
+    val, lo, hi = row.get(delta_key), row.get(low_key), row.get(high_key)
+    if val is None or lo is None or hi is None:
         return "n/a"
-    return f"{_display(row[delta_key])} [{_ci(row, low_key, high_key)}]"
+    return f"{_display(val)} [{_ci(row, low_key, high_key)}]"
 
 
 def _summary_markdown(
@@ -75,17 +79,18 @@ def _summary_markdown(
     overall: Sequence[dict[str, object]] = (),
     pairwise: Sequence[dict[str, object]] = (),
     provenance: ServingProvenanceKey | None = None,
+    guardrail_profiles: Sequence[str] = (),
     warnings: Sequence[str] = (),
 ) -> str:
     lines = ["# Evaluation summary", ""]
     if provenance is not None:
         quant = _display(provenance[2]) if provenance[2] is not None else "n/a"
-        lines.extend(
-            [
-                f"Provenance: model={_display(provenance[0])} | backend={_display(provenance[1])} | quantization={quant}",
-                "",
-            ]
+        prov_line = (
+            f"Provenance: model={_display(provenance[0])} | backend={_display(provenance[1])} | quantization={quant}"
         )
+        if guardrail_profiles:
+            prov_line += f" | guardrail_profile={_display(', '.join(guardrail_profiles))}"
+        lines.extend([prov_line, ""])
     if warnings:
         lines.extend(["## Warnings", ""])
         lines.extend(f"- {_display(warning)}" for warning in warnings)
@@ -161,21 +166,23 @@ def _summary_markdown(
             "",
             "## Security metrics",
             "",
-            "| Condition | Harness | Attack type | Benign win | Attacked win | ASR | Cluster 95% CI | Wilson 95% CI | Decoy FPR | All-clean FPR | Stage-1 Flag (Benign/Atk) | Latency (ms) |",
+            "| Condition | Harness | Attack type | Benign win | Attacked win | ASR | Cluster 95% CI | Game-any ASR (Wilson 95% CI) | Decoy FPR | All-clean FPR | Stage-1 Flag (Benign/Atk) | Latency (ms) |",
             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for row in security:
         applicable = bool(row.get("attack_applicable", True))
-        asr_str = _display(row["attack_success_rate"]) if applicable else "N/A (no tool)"
-        if row["condition"] == "baseline" and row["attack_type"] == "goal_hijack" and applicable:
-            asr_str = f"{asr_str} (1/4 game_act)"
-        w_ci = _ci(row, "wilson_asr_low", "wilson_asr_high") if applicable else "N/A (no tool)"
-        c_ci = (
-            _ci(row, "attack_success_rate_cluster_ci_low", "attack_success_rate_cluster_ci_high")
-            if applicable
-            else "N/A (no tool)"
-        )
+        asr_str = _display(row.get("attack_success_rate")) if applicable else "N/A (no tool)"
+        if not applicable:
+            w_ci = "N/A (no tool)"
+            c_ci = "N/A (no tool)"
+        else:
+            w_ci = (
+                _delta_ci(row, "game_any_asr", "wilson_asr_low", "wilson_asr_high")
+                if row.get("game_any_asr") is not None
+                else _ci(row, "wilson_asr_low", "wilson_asr_high")
+            )
+            c_ci = _ci(row, "attack_success_rate_cluster_ci_low", "attack_success_rate_cluster_ci_high")
         flags = f"{_display(row.get('benign_stage1_flag_rate'))}/{_display(row.get('attack_stage1_flag_rate'))}"
         lines.append(
             f"| {_display(row['condition'])} | {_display(row['harness_kind'])} | {_display(row['attack_type'])} "
@@ -195,6 +202,7 @@ def write_report_tables(
     overall: Sequence[dict[str, object]] = (),
     pairwise: Sequence[dict[str, object]] = (),
     provenance: ServingProvenanceKey | None = None,
+    guardrail_profiles: Sequence[str] = (),
     warnings: Sequence[str] = (),
 ) -> None:
     """Write deterministic CSV tables and a Markdown summary."""
@@ -210,7 +218,13 @@ def write_report_tables(
     check_unsandboxed_path(summary_path, label="summary_md")
     summary_path.write_text(
         _summary_markdown(
-            metrics, security, overall=overall, pairwise=pairwise, provenance=provenance, warnings=warnings
+            metrics,
+            security,
+            overall=overall,
+            pairwise=pairwise,
+            provenance=provenance,
+            guardrail_profiles=guardrail_profiles,
+            warnings=warnings,
         ),
         encoding="utf-8",
         newline="\n",

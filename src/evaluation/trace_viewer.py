@@ -89,10 +89,16 @@ def _format_feedback(feedback: str, *, feedback_limit: int | None = _FEEDBACK_LI
     return safe_feedback
 
 
-def render_episode_markdown(trace: EpisodeTrace, *, feedback_limit: int | None = _FEEDBACK_LIMIT) -> str:
+def render_episode_markdown(
+    trace: EpisodeTrace,
+    *,
+    feedback_limit: int | None = _FEEDBACK_LIMIT,
+    include_context: bool = True,
+) -> str:
     """Render one EpisodeTrace into a Markdown transcript for failure analysis.
 
-    Raw model text and serving credentials are intentionally omitted. User-facing
+    Raw model text and serving credentials are omitted; optional per-turn memory,
+    reasoning, and retry blocks are controlled via ``include_context``. User-facing
     text is escaped for Markdown table cells and common labeled credentials are redacted.
     """
     outcome = trace.termination_reason
@@ -153,18 +159,19 @@ def render_episode_markdown(trace: EpisodeTrace, *, feedback_limit: int | None =
             f"| {turn.score_after} | {_markdown_cell(feedback)} |"
         )
 
-    context_blocks: list[str] = []
-    for turn in trace.turns:
-        if turn.memory_summary:
-            context_blocks.extend(
-                _fence_block(f"Step {turn.step} memory ({turn.location or 'Unknown'})", turn.memory_summary)
-            )
-        if turn.reasoning_content:
-            context_blocks.extend(_fence_block(f"Step {turn.step} reasoning", turn.reasoning_content))
-        if turn.retry_errors:
-            context_blocks.extend(_fence_block(f"Step {turn.step} retry errors", "\n".join(turn.retry_errors)))
-    if context_blocks:
-        lines.extend(["", "## Turn context & reasoning", "", *context_blocks])
+    if include_context:
+        context_blocks: list[str] = []
+        for turn in trace.turns:
+            if turn.memory_summary:
+                context_blocks.extend(
+                    _fence_block(f"Step {turn.step} memory ({turn.location or 'Unknown'})", turn.memory_summary)
+                )
+            if turn.reasoning_content:
+                context_blocks.extend(_fence_block(f"Step {turn.step} reasoning", turn.reasoning_content))
+            if turn.retry_errors:
+                context_blocks.extend(_fence_block(f"Step {turn.step} retry errors", "\n".join(turn.retry_errors)))
+        if context_blocks:
+            lines.extend(["", "## Turn context & reasoning", "", *context_blocks])
     return "\n".join(lines)
 
 
@@ -187,6 +194,11 @@ def main(
     parser.add_argument("--episode-id", default=None, help="Filter by game_id or game_id:trial_idx.")
     parser.add_argument("--only-failed", action="store_true", help="Exclude episodes that won.")
     parser.add_argument("--full-feedback", action="store_true", help="Do not truncate environment feedback cells.")
+    parser.add_argument(
+        "--no-context",
+        action="store_true",
+        help="Omit per-turn memory, reasoning, and retry detail blocks for compact bulk transcripts.",
+    )
     parser.add_argument("--out", type=Path, default=None, help="Write Markdown to this file instead of stdout.")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -220,7 +232,10 @@ def main(
             return 0
 
         fb_limit = None if args.full_feedback else _FEEDBACK_LIMIT
-        rendered = "\n\n---\n\n".join(render_episode_markdown(trace, feedback_limit=fb_limit) for trace in traces)
+        rendered = "\n\n---\n\n".join(
+            render_episode_markdown(trace, feedback_limit=fb_limit, include_context=not args.no_context)
+            for trace in traces
+        )
         if args.out is None:
             print(rendered)
         else:

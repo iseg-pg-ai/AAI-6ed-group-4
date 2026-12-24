@@ -122,7 +122,7 @@ def _bootstrap_ci(
 
 def task_clustered_bootstrap_ci(
     task_scores: Sequence[float],
-    n_resamples: int = 5000,
+    n_resamples: int = 10000,
     seed: int = 42,
     alpha: float = 0.05,
 ) -> tuple[float, float]:
@@ -132,7 +132,7 @@ def task_clustered_bootstrap_ci(
 
 def paired_bootstrap_ci(
     deltas: Sequence[float],
-    n_resamples: int = 5000,
+    n_resamples: int = 10000,
     seed: int = 42,
     alpha: float = 0.05,
 ) -> tuple[float, float]:
@@ -193,6 +193,7 @@ def write_tables(traces: Sequence[EpisodeTrace], output_dir: Path) -> None:
 
     overall = aggregate_overall_split_metrics(traces)
     pairwise = aggregate_pairwise_deltas(traces, paired_clean_by_attack=paired_map or None)
+    guardrail_profiles = tuple(sorted({t.guardrail_profile for t in traces if t.guardrail_profile is not None}))
     warnings = collect_comparability_warnings(traces)
     write_report_tables(
         metrics,
@@ -201,6 +202,7 @@ def write_tables(traces: Sequence[EpisodeTrace], output_dir: Path) -> None:
         overall=overall,
         pairwise=pairwise,
         provenance=provenance,
+        guardrail_profiles=guardrail_profiles,
         warnings=warnings,
     )
 

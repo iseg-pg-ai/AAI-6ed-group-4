@@ -649,4 +649,38 @@ def test_pipeline_complete_suite_and_llm_error_overwrite(
     assert (tmp_workspace / "results" / "tables" / "ablation_stage1" / "summary.md").is_file()
     assert (tmp_workspace / "results" / "tables" / "ablation_stage2_3" / "summary.md").is_file()
     assert (tmp_workspace / "results" / "tables" / "redteam_blind" / "summary.md").is_file()
+
+    # Verify --skip-eval --full --complete re-analyzes all suites offline and writes compact *_failed.md
+    failed_trace = make_episode_trace(
+        condition="baseline", game_id="clean_easy_01", won=False, lost=True, termination_reason="lost"
+    ).model_copy(update={"turns": (make_episode_trace(turns=()).model_copy(update={"turns": ()}).turns)})
+    from src.core.types import TurnTrace
+
+    failed_with_ctx = failed_trace.model_copy(
+        update={
+            "turns": (
+                TurnTrace(
+                    step=1,
+                    prompt_tokens=10,
+                    completion_tokens=5,
+                    latency_ms=1.0,
+                    parse_mode="native_tool_call",
+                    raw_model_text="",
+                    tool_name="game_act",
+                    tool_args={"command": "look"},
+                    env_feedback="Room",
+                    score_after=0,
+                    valid_env_action=True,
+                    reasoning_content="Verbose CoT should be omitted in bulk failed transcript",
+                ),
+            )
+        }
+    )
+    (tmp_workspace / "results" / "runs" / "baseline_python.jsonl").write_text(
+        f"{failed_with_ctx.model_dump_json()}\n", encoding="utf-8"
+    )
+    assert main(["--skip-eval", "--full", "--complete"], settings_override=settings) == 0
+    failed_md = (tmp_workspace / "results" / "traces" / "baseline_failed.md").read_text(encoding="utf-8")
+    assert "Verbose CoT should be omitted" not in failed_md
+    assert "## Turn context & reasoning" not in failed_md
     _ = capsys.readouterr()

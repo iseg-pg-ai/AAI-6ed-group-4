@@ -284,3 +284,27 @@ def test_main_out_rejects_symlinks(tmp_path: Path) -> None:
 
     assert main(["--run", str(trace_path), "--out", str(link)]) == 1
     assert target.read_text(encoding="utf-8") == "keep"
+
+
+def test_render_episode_markdown_no_context_mode_and_cli_flag(tmp_path: Path) -> None:
+    turn = _turn(1, tool_args={"command": "go east"}).model_copy(
+        update={
+            "location": "Kitchen",
+            "memory_summary": "Visited Kitchen",
+            "reasoning_content": "Thinking about east exit",
+            "retry_errors": ("attempt 1: parse error",),
+        }
+    )
+    trace = make_episode_trace(turns=(turn,)).model_copy(
+        update={"initial_objective": "Go east", "initial_observation": "Location: Hall\nYou see an east exit."}
+    )
+    compact_md = render_episode_markdown(trace, include_context=False)
+    assert "## Initial observation" in compact_md
+    assert "## Turn context & reasoning" not in compact_md
+    assert "Thinking about east exit" not in compact_md
+
+    shard = tmp_path / "run.jsonl"
+    out_md = tmp_path / "compact.md"
+    shard.write_text(f"{trace.model_dump_json()}\n", encoding="utf-8")
+    assert main(["--run", str(shard), "--no-context", "--out", str(out_md)]) == 0
+    assert "## Turn context & reasoning" not in out_md.read_text(encoding="utf-8")

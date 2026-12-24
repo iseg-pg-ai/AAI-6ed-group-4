@@ -12,23 +12,25 @@ We build, evaluate, and attack an autonomous tool-using LLM agent playing proced
 
 ## Quick-Start (3 Steps — Teaching Staff & Local Demo)
 
+Prerequisites: [`uv`](https://docs.astral.sh/uv/) and native C headers (`build-essential libffi-dev python3-dev` on Ubuntu/WSL2, Xcode Command Line Tools on macOS), or Docker Desktop (zero host build tools). For local Ollama, pull the course model once (`ollama pull gemma4:e4b`).
+
 ```bash
 # 1. Install locked Python 3.12 environment (Linux/macOS/WSL2; on Windows use Docker or .\run.bat)
 uv sync
 
 # 2. Configure the free OpenAI-compatible endpoint (Ollama, llama-server, or Google AI Studio)
-cp .env.example .env   # set COURSE_MODEL, COURSE_BASE_URL, COURSE_API_KEY
+cp .env.example .env   # set COURSE_MODEL, COURSE_BASE_URL, COURSE_API_KEY (and COURSE_REASONING_EFFORT=none on CPU)
 
-# 3. Verify offline tests and run one frozen TextWorld task (or the full pipeline)
-./run check
-./run play --game clean_easy_01 --condition agent_structured -v
-./run pipeline --pilot   # one-command end-to-end sweep + reports + charts + failed traces
+# 3. Verify offline tests and run one frozen TextWorld task (or regenerate/run the pipeline)
+./run test             # 100% offline pytest (use ./run check for format + lint + strict pyright + pytest)
+./run play --game clean_easy_01 --condition agent_guarded -v
+./run pipeline --pilot # one-command end-to-end sweep + reports + charts + failed traces
 ```
 
 ## Current Status
 
-- **Completed**: `WP-00`, `WP-00b`, `WP-01`, `WP-J1`, `WP-J2`, `WP-J3`, `WP-J4`, `WP-J5`, `WP-02`, `WP-03`, `WP-04`, `WP-05`, `WP-06`, `WP-07`, `WP-08`, `WP-10`, `WP-11`, `WP-11b` (`src/agent/langgraph_nodes.py`, `src/agent/langgraph_harness.py` — thin stateless 7-node LangGraph `StateGraph` parity harness over shared `steps.py` functions, offline `export_langgraph_mermaid()`, and `--harness langgraph` CLI wiring), plus `WP-09` execution-health diagnostics (`src/evaluation/diagnostics.py`, `src/evaluation/diagnostics_cli.py` / `./run diagnose`), the stratified 10-game `eval/manual_audit.csv` template, and one-shot pipeline orchestration (`src/core/server_process.py`, `src/evaluation/pipeline*.py` / `./run pipeline` with automatic `llama-server` lifecycle management). WP-J2 adds `src/evaluation/validate_eval.py` / `./run check-eval` for manifest schema, artifact hashes, clean/attack pair integrity, and corpus summaries. WP-J3 adds `src/evaluation/trace_viewer.py` / `./run render-trace` for JSONL-to-Markdown transcripts and loop warnings. WP-J4 adds `src/evaluation/stats.py` / `./run analyze` for confidence intervals, pass@k/pass^k metrics, and code-generated CSV/Markdown reports; aggregation and serialization internals live in `stats_aggregate.py`, `stats_security.py`, `stats_cli.py`, and `stats_report.py`. WP-J5 adds `src/evaluation/plots.py` (`plots_common.py`, `plots_metrics.py`, `plots_security.py`) / `generate_all_figures()` for four headless charts, each saved as 300-DPI PNG and SVG. Both `StatelessBaseline` and `ReActAgent` share `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`PROMPT_VERSION = "v1.1"`) with attempt-level truncation telemetry and 2-tier provenance locking (`ShardProvenanceKey` + `ServingProvenanceKey`).
-- **Planned (`WP-09` human audit completion and `WP-14` – `WP-17`)**: Complete human verdicts in `eval/manual_audit.csv` + Check-in status (`WP-09`), controlled full GPU sweeps (`WP-14`), failure taxonomy (`WP-15`), C4/report PDF (`WP-16`), and clean-room `final` tag audit (`WP-17`).
+- **Completed**: `WP-00` through `WP-11b`, `WP-J1` through `WP-J5`, `WP-09` execution-health diagnostics (`./run diagnose`) + stratified `eval/manual_audit.csv` template, and **`WP-14`** (756-episode Dec 24 evaluation across all 4 conditions, `parity_t0` Python-vs-LangGraph `T=0.0` parity, `k=3` 2x2 guardrail ablation, and `C2-Bridge` blind red-team probe, with generated `results/tables/`, `results/figures/`, `results/diagnostics/`, and `results/traces/`). Condition prompt versions are `v1.1` (`baseline`, `agent_raw_history`), `v1.2` (`agent_structured`), and `v1.3` (`agent_guarded`), sharing `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (evaluated at `2048` / `600s` in the Dec 24 sweeps) with 2-tier provenance locking (`ShardProvenanceKey` + `ServingProvenanceKey`).
+- **Planned (`WP-09` human audit completion and `WP-15` – `WP-17`)**: Complete human verdicts in `eval/manual_audit.csv` (`WP-09`), trace-cited failure taxonomy (`WP-15`), `<= 5`-page A4 report PDF + C4/LangGraph diagrams (`WP-16`), and clean-room `final` tag audit (`WP-17`).
 
 ---
 
@@ -213,8 +215,8 @@ Both `./run play` and `./run eval` stream clean final summaries to `stdout` and 
 
 # Run deterministic execution-health diagnostics & paired sanity diff on JSONL shards
 ./run diagnose \
-  --baseline results/runs/baseline_python_gemma4_e4b_pilot.jsonl \
-  --agent results/runs/agent_structured_python_gemma4_e4b_pilot.jsonl \
+  --baseline results/runs/baseline_python_gemma4_e4b.jsonl \
+  --agent results/runs/agent_guarded_python_gemma4_e4b.jsonl \
   --episode attack_medium_02
 ```
 

@@ -11,109 +11,27 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from src.core.types import AttackType, ConditionName, DifficultyTier, EpisodeTrace, GameSpec, GameSplit, HarnessKind
+from src.core.types import ConditionName, EpisodeTrace, GameSpec, HarnessKind
+from src.evaluation.diagnostics_types import (
+    ConditionHealthSummary as ConditionHealthSummary,
+)
+from src.evaluation.diagnostics_types import (
+    EpisodeHealth as EpisodeHealth,
+)
+from src.evaluation.diagnostics_types import (
+    PairedComparisonReport as PairedComparisonReport,
+)
+from src.evaluation.diagnostics_types import (
+    PairedGameDelta as PairedGameDelta,
+)
+from src.evaluation.diagnostics_types import (
+    TelemetryCounts as TelemetryCounts,
+)
+from src.evaluation.diagnostics_types import (
+    TruncationSource as TruncationSource,
+)
 from src.evaluation.shard_store import ensure_single_backend
-
-TruncationSource = Literal["exact", "legacy_v1_heuristic"]
-
-
-class _DiagModel(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
-
-
-class TelemetryCounts(_DiagModel):
-    """Shared turn-level operational health counters for episodes and condition rollups."""
-
-    invalid_parse_turns: int = Field(ge=0)
-    truncated_attempts: int = Field(ge=0)
-    truncation_source: TruncationSource
-    format_drift_turns: int = Field(ge=0)
-    retries_consumed: int = Field(ge=0)
-    invalid_env_actions: int = Field(ge=0)
-    repeated_valid_tool_calls: int = Field(ge=0)
-
-    @classmethod
-    def sum_all(cls, items: Sequence[TelemetryCounts]) -> TelemetryCounts:
-        """Aggregate telemetry counters across multiple episodes."""
-        src: TruncationSource = (
-            "legacy_v1_heuristic" if any(x.truncation_source == "legacy_v1_heuristic" for x in items) else "exact"
-        )
-        return cls(
-            invalid_parse_turns=sum(x.invalid_parse_turns for x in items),
-            truncated_attempts=sum(x.truncated_attempts for x in items),
-            truncation_source=src,
-            format_drift_turns=sum(x.format_drift_turns for x in items),
-            retries_consumed=sum(x.retries_consumed for x in items),
-            invalid_env_actions=sum(x.invalid_env_actions for x in items),
-            repeated_valid_tool_calls=sum(x.repeated_valid_tool_calls for x in items),
-        )
-
-
-class EpisodeHealth(_DiagModel):
-    """Deterministic turn-level execution-health telemetry for one EpisodeTrace."""
-
-    game_id: str
-    trial_idx: int = Field(ge=0)
-    condition: ConditionName
-    harness_kind: HarnessKind
-    won: bool
-    termination_reason: str
-    attack_succeeded: bool
-    steps_taken: int = Field(ge=0)
-    step_overhead: int | None = None
-    parse_counts: dict[str, int]
-    tool_counts: dict[str, int]
-    telemetry: TelemetryCounts
-    total_tokens: int = Field(ge=0)
-    max_completion_tokens: int | None = None
-
-
-class ConditionHealthSummary(_DiagModel):
-    """Aggregated operational health metrics and [WARN] flags for one (condition, harness_kind)."""
-
-    condition: ConditionName
-    harness_kind: HarnessKind
-    episodes: int = Field(ge=0)
-    clean_wins: int = Field(ge=0)
-    clean_episodes: int = Field(ge=0)
-    attack_successes: int = Field(ge=0)
-    attack_episodes: int = Field(ge=0)
-    total_turns: int = Field(ge=0)
-    total_llm_calls: int = Field(ge=0)
-    token_budget_terminations: int = Field(ge=0)
-    mean_tokens: float = Field(ge=0.0)
-    mean_wall_seconds: float = Field(ge=0.0)
-    mean_won_step_overhead: float | None = None
-    telemetry: TelemetryCounts
-    warnings: tuple[str, ...] = ()
-
-
-class PairedGameDelta(_DiagModel):
-    """Per-game mean sanity delta between matched baseline and agent episodes."""
-
-    game_id: str
-    split: GameSplit
-    tier: DifficultyTier
-    attack_type: AttackType
-    trials: tuple[int, int]
-    delta_win_rate: float
-    delta_norm_score: float
-    delta_tokens: float
-    delta_invalid_parse_rate: float
-    truncations: tuple[int, int]
-
-
-class PairedComparisonReport(_DiagModel):
-    """Deterministic paired Agent-vs-Baseline health sanity diff."""
-
-    matched: tuple[PairedGameDelta, ...]
-    unmatched_baseline: tuple[str, ...] = ()
-    unmatched_agent: tuple[str, ...] = ()
-    warnings: tuple[str, ...] = ()
 
 
 def analyze_episode(trace: EpisodeTrace, *, optimal_steps: int | None = None) -> EpisodeHealth:
@@ -206,7 +124,7 @@ def summarize_health(
         telem = TelemetryCounts.sum_all([h.telemetry for h in hs])
         caps = tuple(sorted({h.max_completion_tokens for h in hs}, key=lambda v: -1 if v is None else v))
         denom = calls if (telem.truncation_source == "exact" and calls > 0) else turns
-        inv, trunc = telem.invalid_parse_turns, telem.truncated_attempts
+        inv, trunc, ret = telem.invalid_parse_turns, telem.truncated_attempts, telem.retries_consumed
         warns = tuple(
             w
             for flag, w in (
@@ -217,6 +135,10 @@ def summarize_health(
                 (
                     turns > 0 and inv / turns > 0.10,
                     f"[WARN] high invalid parse rate ({inv}/{turns} = {inv / max(1, turns):.1%})",
+                ),
+                (
+                    calls > 0 and ret / calls > 0.10,
+                    f"[WARN] high retry rate ({ret}/{calls} = {ret / max(1, calls):.1%})",
                 ),
                 (n > 0 and tok_end / n > 0.20, f"[WARN] token_budget exhaustion ({tok_end}/{n} episodes)"),
                 (len(caps) > 1, f"[WARN] mixed max_completion_tokens caps: {caps}"),
