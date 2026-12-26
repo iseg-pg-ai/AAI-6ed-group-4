@@ -10,7 +10,7 @@ Read these files in order to understand the entire end-to-end system:
 
 1. `src/core/types.py` & `src/core/io.py` — All frozen Pydantic v2 contracts (`GameSpec`, `EnvObservation`, tool args, `TurnTrace`, `EpisodeBudget`, `EpisodeTrace`) and symlink-safe JSONL/SHA-256 helpers.
 2. `src/env/protocol.py` — Typed `TextGameEnv` context-manager Protocol isolating `textworld`.
-3. `src/agent/prompts.py` & `src/agent/baseline.py` — `prompt_version_for_condition()` (`"v1.1"` for `baseline`/`agent_raw_history`; `"v1.2"` for `agent_structured`/`agent_guarded`), `AgentPolicy` Protocol, and `StatelessBaseline` (`src/agent/memory_render.py` handles priority-budgeted `SpatialMemory` rendering).
+3. `src/agent/prompts.py` & `src/agent/baseline.py` — `prompt_version_for_condition()` (`"v1.1"` for `baseline`/`agent_raw_history`, `"v1.2"` for `agent_structured`, `"v1.3"` for `agent_guarded`), `AgentPolicy` Protocol, and `StatelessBaseline` (`src/agent/memory_render.py` handles priority-budgeted `SpatialMemory` rendering).
 4. `src/agent/steps.py` & `src/agent/harness.py` — Pure step functions (`run_input_shield_step`, `run_think_step`, `run_tool_policy_step`, `run_approval_gate_step`, `run_execute_tool_step`) and `run_episode()`.
 5. `src/guardrails/patterns.py`, `src/evaluation/grader.py`, & `src/evaluation/shard_store.py` — Pure security/canary helpers (`WP-J1`), deterministic outcome/attack grading, and 2-tier provenance-locked JSONL shards.
 6. `src/evaluation/diagnostics.py` — Deterministic WP-09 execution-health telemetry (`./run diagnose`).

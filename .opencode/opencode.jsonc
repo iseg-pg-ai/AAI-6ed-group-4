@@ -1,0 +1,55 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Shared repository guardrails for AAI-6ed-group-4.
+  // Intentionally omits any `agents` block so personal global agents (e.g., `architect`)
+  // are never shadowed or instantiated as unrestricted custom agents on clean-room clones.
+
+  "watcher": {
+    "ignore": [
+      "**/.venv/**",
+      "**/.cache/**",
+      "**/__pycache__/**",
+      "**/models/**",
+      "**/eval/games/**",
+      "**/results/runs/**",
+      "**/results/sandbox_qa_reports/**",
+      "**/Docs/class-docs/**"
+    ]
+  },
+
+  "permissions": [
+    // Secret boundary: block .env reads & edits while keeping .env.example accessible (last match wins).
+    { "action": "read", "resource": ".env", "effect": "deny" },
+    { "action": "read", "resource": "*/.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "edit", "resource": ".env", "effect": "deny" },
+    { "action": "edit", "resource": "*/.env", "effect": "deny" },
+    { "action": "edit", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": ".env.example", "effect": "allow" },
+    { "action": "read", "resource": "*/.env.example", "effect": "allow" },
+    { "action": "edit", "resource": ".env.example", "effect": "allow" },
+    { "action": "edit", "resource": "*/.env.example", "effect": "allow" },
+
+    // Instructor course reference archive is strictly read-only.
+    { "action": "edit", "resource": "Docs/class-docs/*", "effect": "deny" },
+    { "action": "edit", "resource": "*/Docs/class-docs/*", "effect": "deny" },
+
+    // Frozen 45-game corpus & committed WP-14 shards (relative + canonical absolute paths; V2 `*` matches `/`).
+    { "action": "edit", "resource": "eval/manifest.json", "effect": "ask" },
+    { "action": "edit", "resource": "*/eval/manifest.json", "effect": "ask" },
+    { "action": "edit", "resource": "eval/blind_redteam_payloads.json", "effect": "ask" },
+    { "action": "edit", "resource": "*/eval/blind_redteam_payloads.json", "effect": "ask" },
+    { "action": "edit", "resource": "eval/games/*", "effect": "ask" },
+    { "action": "edit", "resource": "*/eval/games/*", "effect": "ask" },
+    { "action": "edit", "resource": "results/runs/*", "effect": "ask" },
+    { "action": "edit", "resource": "*/results/runs/*", "effect": "ask" },
+
+    // Prompt before CLI invocations that rebuild the frozen corpus or overwrite committed shards.
+    { "action": "shell", "resource": "./run build-games *", "effect": "ask" },
+    { "action": "shell", "resource": "run.bat build-games *", "effect": "ask" },
+    { "action": "shell", "resource": "uv run poe build-games *", "effect": "ask" },
+    { "action": "shell", "resource": "uv run python -m src.env.game_builder *", "effect": "ask" },
+    { "action": "shell", "resource": "*--overwrite*", "effect": "ask" }
+  ]
+}
