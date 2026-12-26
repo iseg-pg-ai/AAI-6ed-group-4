@@ -225,5 +225,5 @@ Both `./run play` and `./run eval` stream clean final summaries to `stdout` and 
 See [`Docs/implementation_plan.md`](Docs/implementation_plan.md) (sections 5–6) for the full `WP-00`–`WP-17` and `WP-J1`–`WP-J5` roadmap:
 
 - **Check-in (Sun, 13 Dec 2026)**: `WP-00` – `WP-09` (frozen `.z8` eval suite, baseline, ReAct agent, plain-Python harness, offline tests, 6-game pilot run, and line-by-line trace reading).
-- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` (`WP-10`, `WP-11`, `WP-11b` thin LangGraph `StateGraph` harness, `WP-J2` manifest validator, `WP-J3` trace viewer, `WP-J4` statistics, and `WP-J5` publication charts are complete; remaining work includes full controlled GPU sweep and team failure taxonomy).
+- **Guardrails, LangGraph Parity & Full Evaluation (Mon, 14 Dec – Sun, 27 Dec 2026)**: `WP-10` – `WP-15` + `WP-11b` (`WP-10`, `WP-11`, `WP-11b` thin LangGraph `StateGraph` harness, `WP-J2`–`WP-J5`, and `WP-14` 756-episode Dec 24 sweeps are complete; remaining work includes `WP-09` human audit verdicts and `WP-15` team failure taxonomy).
 - **Final Submission (Mon, 4 Jan 2027)**: `WP-16` – `WP-17` (C4/architecture diagrams, <= 5-page A4 report + required statements, clean-room quick-start audit, tagged `final`).

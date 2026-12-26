@@ -24,9 +24,11 @@ results/sandbox_qa_reports/
 *.log
 *.tmp
 
-# OS and IDE noise
+# OS, IDE, and local agent-harness config (keep AGENTS.md for tests/test_smoke.py)
 .DS_Store
 Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+.opencode/
+.agents/

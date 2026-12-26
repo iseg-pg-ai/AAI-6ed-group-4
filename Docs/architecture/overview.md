@@ -1,6 +1,6 @@
 # Architecture Overview (`AAI-6ed-group-4`)
 
-As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-11b`, `WP-J1`–`WP-J5`). Modules marked `[planned]` are scheduled for M2/M3 (`WP-14`–`WP-17`) and are not yet implemented. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §6).
+As-built technical architecture for the Group 4 TextWorld QA Playtester (`WP-00`–`WP-14`, `WP-J1`–`WP-J5`). Remaining planned deliverables are `WP-09` human audit verdicts and `WP-15`–`WP-17`. For full Pydantic field definitions and WP specifications, see [`Docs/implementation_plan.md`](../implementation_plan.md) (§3 and §5–§6).
 
 ---
 
@@ -121,7 +121,7 @@ flowchart TD
 ```
 
 **Shared Contracts & Fair Baseline Control:**
-- Both `StatelessBaseline` and `ReActAgent` receive identical `EnvObservation` fields (`admissible_commands`) and identical default `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`prompt_version_for_condition`: `"v1.1"` for `baseline`/`agent_raw_history`; `"v1.2"` for `agent_structured`/`agent_guarded`).
+- Both `StatelessBaseline` and `ReActAgent` receive identical `EnvObservation` fields (`admissible_commands`) and identical default `DEFAULT_MAX_COMPLETION_TOKENS = 1024` (`prompt_version_for_condition`: `"v1.1"` for `baseline`/`agent_raw_history`, `"v1.2"` for `agent_structured`, `"v1.3"` for `agent_guarded`).
 - `StatelessBaseline` sends `[system, user]` with zero prior memory and restricts `allowed_tools` to `("game_act",)`.
 - `ReActAgent` supports `agent_raw_history` (sliding turn window), `agent_structured` (`SpatialMemory` separating engine-verified room/exit topology from agent-authored `update_notes`), and `agent_guarded` (StruQ `<untrusted_game_text>` framing).
 - Live observers (`-v`/`--verbose`, `--tui=fow`, `--tui=god`) consume ephemeral `LiveStepEvent` callbacks via `on_step` without mutating `EpisodeTrace`.
@@ -138,7 +138,7 @@ flowchart TD
 
     CORPUS["Frozen Corpus (WP-03)<br>eval/manifest.json +<br>30 clean & 15 attack .z8/.json"]:::data
     RUNNER["./run eval (eval_cli -> runner)<br>Resumable multi-trial sweep +<br>grader.py (delegates to WP-J1)"]:::tool
-    SHARDS["JSONL Trace Shards<br>results/runs/*.jsonl<br>8-field ShardProvenanceKey lock"]:::data
+    SHARDS["JSONL Trace Shards<br>results/runs/*.jsonl<br>10-field ShardProvenanceKey lock"]:::data
     DIAG["./run diagnose (WP-09)<br>diagnostics.py / diagnostics_cli.py<br>3-field ServingProvenanceKey check"]:::tool
     J_TRACK["WP-J3: ./run render-trace<br>WP-J4: ./run analyze<br>CIs, pass@k/pass^k, CSV/Markdown reports"]:::tool
     J_PLOTS["WP-J5: generate_all_figures()<br>4 charts, 300-DPI PNG + SVG"]:::tool
@@ -150,10 +150,10 @@ flowchart TD
     J_TRACK -. "provides report inputs" .-> J_PLOTS
 ```
 
-- **Single-Shard Resume Lock (`ShardProvenanceKey`, 8 fields in `src/evaluation/shard_store.py`):**
-  `(model, backend_tag, quantization, harness_kind, condition, round(temperature, 6), prompt_version, budget_key)` — where `budget_key` locks all 5 `EpisodeBudget` fields (`max_steps, max_tokens, max_wall_seconds, max_retries_per_turn, max_completion_tokens`) to prevent mixing incompatible runs on `--resume` and truncates partial corrupt trailing lines via `os.O_NOFOLLOW`.
-- **Cross-Condition Analysis Lock (`ServingProvenanceKey`, 3 fields in `src/evaluation/shard_store.py`):**
-  `(model, backend_tag, quantization)` enforced by `ensure_single_backend()` — allows comparing `baseline` vs. `agent_*` or `python` vs. `langgraph` while rejecting mixed-backend pooling (`MixedBackendError`).
+- **Single-Shard Resume Lock (`ShardProvenanceKey`, 10 fields in `src/evaluation/provenance.py`, re-exported by `shard_store.py`):**
+  `(model, backend_tag, quantization, harness_kind, condition, round(temperature, 6), prompt_version, budget_key, reasoning_effort, guardrail_profile)` — where `budget_key` locks all 5 `EpisodeBudget` fields (`max_steps, max_tokens, max_wall_seconds, max_retries_per_turn, max_completion_tokens`) to prevent mixing incompatible runs on `--resume` and truncates partial corrupt trailing lines via `os.O_NOFOLLOW`.
+- **Cross-Condition Analysis Lock (`ServingProvenanceKey`, 3 fields in `src/evaluation/provenance.py`):**
+  `(model, backend_tag, quantization)` plus uniform `reasoning_effort` enforced by `ensure_single_backend()` — allows comparing `baseline` vs. `agent_*` or `python` vs. `langgraph` while rejecting mixed-backend or mixed-effort pooling (`MixedBackendError`).
 - **Sandbox & Secret Boundaries (`src/core/io.py`, `src/agent/tools.py`):**
   `file_qa_report` writes exclusively to local LF JSONL under `sandbox_dir` with pre-resolve component symlink checks, `os.O_NOFOLLOW`, and zero network I/O. `COURSE_API_KEY` is stored as `SecretStr` and redacted from `LLMClientError` messages.
 - **Frozen 45-Game Corpus & Deterministic Grading (`eval/manifest.json`, `src/evaluation/grader.py`):**

@@ -62,7 +62,7 @@ Inherited from prior Group 4 repositories (`nlpg-6ed-group-4`, `tsf-6ed-group-4`
 
 ## 2. Target Repository Layout
 
-Files marked `[done]` exist as of `WP-09` / `WP-J5` / Phase 2; files marked `[pending]` are delivered in `WP-10`–`WP-17`.
+Representative layout as of `WP-14` (companion split modules such as `*_types.py`, `*_fields.py`, `provenance.py`, and `blind_redteam.py` live beside their parent modules to obey the `<= 300`-line ceiling); files marked `[pending]` are delivered in `WP-15`–`WP-17`.
 
 ```text
 AAI-6ed-group-4/
@@ -143,7 +143,8 @@ AAI-6ed-group-4/
 │       ├── __init__.py              # [done]    WP-08 [Vítor]
 │       ├── validate_eval.py         # [done]    WP-J2 [José]: Manifest, SHA-256 & corpus summary (`check-eval`)
 │       ├── grader.py                # [done]    WP-08 [Vítor]: Deterministic outcome, attack & false-positive scorer
-│       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store, 8-field shard & 3-field serving keys
+│       ├── provenance.py            # [done]    WP-08/WP-14 [Vítor]: 10-field ShardProvenanceKey, 3-field ServingProvenanceKey & ensure_single_backend
+│       ├── shard_store.py           # [done]    WP-08 [Vítor]: Crash-safe JSONL shard store & O_NOFOLLOW tail truncation
 │       ├── runner.py                # [done]    WP-08 [Vítor]: Resumable multi-trial sweep runner
 │       ├── eval_cli.py              # [done]    WP-08/Phase 1 [Vítor]: './run eval' CLI & arg parser
 │       ├── diagnostics.py           # [done]    WP-09 [Vítor]: Deterministic turn-level execution-health telemetry
