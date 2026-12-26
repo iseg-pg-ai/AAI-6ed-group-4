@@ -11,7 +11,6 @@ flowchart TD
     classDef core fill:transparent,stroke:#0d9488,stroke-width:2px
     classDef runtime fill:transparent,stroke:#2563eb,stroke-width:2px
     classDef eval fill:transparent,stroke:#d97706,stroke-width:2px
-    classDef planned fill:transparent,stroke:#64748b,stroke-width:2px,stroke-dasharray:5 5
 
     subgraph FOUNDATION["Foundation Layer (Pure Python)"]
         CORE["src/core/<br>types, settings, logging,<br>io, hardware, model_artifacts,<br>model_downloader, env_setup,<br>pull_model_cli, server_launcher,<br>server_process"]:::core
@@ -134,7 +133,6 @@ flowchart TD
 flowchart TD
     classDef data fill:transparent,stroke:#0d9488,stroke-width:2px
     classDef tool fill:transparent,stroke:#2563eb,stroke-width:2px
-    classDef planned fill:transparent,stroke:#64748b,stroke-width:2px,stroke-dasharray:5 5
 
     CORPUS["Frozen Corpus (WP-03)<br>eval/manifest.json +<br>30 clean & 15 attack .z8/.json"]:::data
     RUNNER["./run eval (eval_cli -> runner)<br>Resumable multi-trial sweep +<br>grader.py (delegates to WP-J1)"]:::tool

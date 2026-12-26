@@ -5,8 +5,8 @@
 default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 
-# Exclude instructor course materials, compiled binary TextWorld artifacts, and committed JSONL run logs.
-exclude: "^(Docs/class-docs/|Docs/proposal-final\\.pdf|eval/games/|results/runs/)"
+# Exclude instructor course materials, compiled binary TextWorld artifacts, committed JSONL run logs, and generated SVG figures.
+exclude: "^(Docs/class-docs/|Docs/proposal-final\\.pdf|eval/games/|results/runs/|results/figures/)"
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
